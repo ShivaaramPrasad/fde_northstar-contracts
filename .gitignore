@@ -1,0 +1,15 @@
+# secrets
+.env
+
+# Python
+.venv*/
+__pycache__/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# generated demo documents (rebuilt by scripts/init_db.py)
+northstar_api/storage/
+*.tsbuildinfo
