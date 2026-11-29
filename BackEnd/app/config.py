@@ -1,4 +1,4 @@
-"""Settings, read from NORTHSTAR_* environment variables (or backend/.env) so nothing secret lives in the repo."""
+"""Settings, read from NORTHSTAR_* environment variables (or BackEnd/.env) so nothing secret lives in the repo."""
 
 import os
 from typing import Annotated

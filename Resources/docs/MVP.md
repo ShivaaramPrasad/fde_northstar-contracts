@@ -1,6 +1,6 @@
 # Northstar CLM — Scope, User Story and Verification (V4)
 
-Built from `Northstar_CLM_FDE_Solution_Design_V4.pdf`. This page says what was built, what differs from V4 and why, and how each V4 control is tested. The tests are in `backend/tests/`; names below are test functions.
+Built from `Resources/Northstar_CLM_FDE_Solution_Design_V4.pdf`. This page says what was built, what differs from V4 and why, and how each V4 control is tested. The tests are in `BackEnd/tests/`; names below are test functions.
 
 ## 1. User story (V4)
 

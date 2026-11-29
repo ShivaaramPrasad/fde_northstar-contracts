@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Checkbox, Form, Input, Radio, Select, Space, Table, message } from "antd";
-import { api, errorInfo } from "./api.js";
-import { Loading, OpIcon, OpRow, Page, Pill, SCOPE, can, useLoad } from "./common.jsx";
+import { api, errorInfo } from "../api/client.js";
+import { Loading, OpIcon, OpRow, Page, Pill, SCOPE, can } from "../components/common.jsx";
+import { useLoad } from "../hooks/useLoad.js";
 
 export function Users({ user }) {
   const nav = useNavigate();

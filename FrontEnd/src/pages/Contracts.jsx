@@ -2,8 +2,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Upload, message } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
-import { api, errorInfo } from "./api.js";
-import { Field, LABELS, Loading, OpIcon, OpRow, Page, Pager, Pill, STAGE, TYPE, can, fmtDate, fmtTime, money, useLoad } from "./common.jsx";
+import { api, errorInfo } from "../api/client.js";
+import { Field, LABELS, Loading, OpIcon, OpRow, Page, Pager, Pill, STAGE, TYPE, can, fmtDate, fmtTime, money } from "../components/common.jsx";
+import { useLoad } from "../hooks/useLoad.js";
 
 const ACTION_LABEL = { RENEW: "Renew", MODIFY: "Modify", REVISE: "Revise", INITIATE: "Initiate", EDIT_REQUEST: "Edit", AUTHORIZE: "Authorize", EXECUTE: "Execute" };
 const NEW_PATH = { RENEW: "renewal", MODIFY: "change", REVISE: "revision" };

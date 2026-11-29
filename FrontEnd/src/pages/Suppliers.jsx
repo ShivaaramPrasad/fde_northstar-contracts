@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, message } from "antd";
-import { api, errorInfo } from "./api.js";
-import { Field, Loading, OpIcon, OpRow, Page, Pager, Pill, can, fmtDate, useLoad } from "./common.jsx";
+import { api, errorInfo } from "../api/client.js";
+import { Field, Loading, OpIcon, OpRow, Page, Pager, Pill, can, fmtDate } from "../components/common.jsx";
+import { useLoad } from "../hooks/useLoad.js";
 
 const COUNTRIES = { IN: "India", GB: "United Kingdom", US: "United States", IE: "Ireland", AE: "United Arab Emirates", SG: "Singapore", DE: "Germany" };
 

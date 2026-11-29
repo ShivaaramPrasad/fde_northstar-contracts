@@ -1,14 +1,14 @@
 ﻿# Northstar CLM
 
-Supplier and contract lifecycle management, built to **Solution Design V4** (`Northstar_CLM_FDE_Solution_Design_V4.pdf`): unique suppliers, contracts with immutable document versions, notice-aware renewal reminders (in-app and email), and a controlled request / review / execution workflow, with roles, permissions and an audit trail.
+Supplier and contract lifecycle management, built to **Solution Design V4** (`Resources/Northstar_CLM_FDE_Solution_Design_V4.pdf`): unique suppliers, contracts with immutable document versions, notice-aware renewal reminders (in-app and email), and a controlled request / review / execution workflow, with roles, permissions and an audit trail.
 
 ## Documentation
 
 | Document | What it covers |
 |---|---|
-| [docs/USER_MANUAL.md](docs/USER_MANUAL.md), [PDF](docs/Northstar_User_Manual.pdf) | Step by step guide to every module and process, with screenshots and a walkthrough per demo user. The PDF predates the contract Description field and the icon buttons; the Markdown is current. |
-| [docs/MVP.md](docs/MVP.md) | What was built, how it differs from V4, how it is tested |
-| [docs/SOLUTION_DESIGN.md](docs/SOLUTION_DESIGN.md) | Architecture, data model, workflow, notifications and API as built |
+| [Resources/docs/USER_MANUAL.md](Resources/docs/USER_MANUAL.md), [PDF](Resources/docs/Northstar_User_Manual.pdf) | Step by step guide to every module and process, with screenshots and a walkthrough per demo user. The PDF predates the contract Description field and the icon buttons; the Markdown is current. |
+| [Resources/docs/MVP.md](Resources/docs/MVP.md) | What was built, how it differs from V4, how it is tested |
+| [Resources/docs/SOLUTION_DESIGN.md](Resources/docs/SOLUTION_DESIGN.md) | Architecture, data model, workflow, notifications and API as built |
 
 ## What it does
 
@@ -19,33 +19,77 @@ Supplier and contract lifecycle management, built to **Solution Design V4** (`No
 - **Reminders:** a daily scan sends in-app and email notices at 90 / 60 / 30 / 15 / 7 / 1 / 0 days before the notice deadline, plus overdue escalation. Duplicates are impossible by design, and email delivery retries with backoff.
 - **Administration:** users, roles with a permission matrix and record scope, settings, a full audit trail and an email delivery log.
 
+## How a change flows
+
+```
+Maker drafts a request (new, change, revision, renewal)  ->  Initiate (revision is frozen)
+   -> Finance review and Legal review (in parallel, each approve / reject / return)
+   -> Business approver gives the final decision  ->  AUTHORIZED
+   -> Contract Administrator records signed execution  ->  terms become effective, contract ACTIVE
+```
+
+A *return* sends the request back to the maker, who edits it as a new revision and re-initiates; earlier approvals are never reused. A *reject* closes it. Metadata-only changes (title, reference, owner, description) take effect on final authorization.
+
+## Roles and permissions
+
+Access has two layers, both checked on the server for every call: a **permission** on the role (for example `CONTRACTS.INITIATE`) and a **record scope** (all records, own records, or own plus assigned). The role screen is a permission matrix of menus against actions:
+
+| Action | Meaning |
+|---|---|
+| Create, View, Modify | Add, read and change records of that menu |
+| Initiate | Submit a draft request for review (maker) |
+| Authorize | Approve, reject or return, only on an assigned review task and never on your own request |
+| Delete | Controlled deactivation; history is never removed |
+| Renew, Revise | Raise a renewal or a revision of an effective contract |
+| Download | Download contract documents, or export audit records |
+| Execute | Record signed execution (separate from Authorize) |
+| Retry | Re-send a failed notification email |
+
+In the lists, row operations are icon buttons: eye = View, clock = History, pencil = Modify or Edit, circular arrow = Renew, file with arrows = Revise, paper plane = Initiate, checklist = Authorize, file with check = Execute. Hover for the name.
+
 ## Tech stack
 
 | Layer | Technology |
 |---|---|
 | API | Python 3.12+, FastAPI, SQLAlchemy 2, pg8000, pydantic-settings, JWT (PyJWT) |
-| Database | PostgreSQL 16 (19 tables) |
+| Database | PostgreSQL 16 (18 tables) |
 | UI | React 18, Ant Design 4, Vite |
 | Notifications | Separate worker process, SMTP (Mailpit locally) |
 | Quality | pytest (117 tests), Ruff |
 
 ```
 northstar-contracts/
-├── backend/
-│   ├── app/            api.py (routes), contracts.py, suppliers.py, notify.py, admin.py,
-│   │                   access.py (permissions and record scope), models.py, seed.py, worker.py ...
-│   ├── tests/          workflow, notifications, access and admin, suppliers
-│   ├── pyproject.toml  Ruff and pytest settings
-│   └── requirements*.txt
-├── ui/                 React app (src/*.jsx, styles.css)
-└── docs/               user manual, MVP notes, solution design, screenshots
+├── BackEnd/                FastAPI service
+│   ├── app/                api.py (routes), contracts.py, suppliers.py, notify.py, admin.py,
+│   │                       access.py (permissions and record scope), models.py, seed.py, worker.py ...
+│   ├── tests/              workflow, notifications, access and admin, suppliers
+│   ├── tools_export.py     regenerates Database/ SQL and the OpenAPI JSON
+│   ├── pyproject.toml      Ruff and pytest settings
+│   ├── requirements*.txt
+│   └── .env.example
+├── Database/
+│   └── createTableStructure.sql   table structure (generated from the models)
+├── FrontEnd/               React app
+│   ├── src/
+│   │   ├── api/            HTTP client and session handling
+│   │   ├── components/     layout shell, shared widgets (pills, page card, row icons)
+│   │   ├── hooks/          useLoad
+│   │   ├── pages/          Login, Dashboard, Suppliers, Contracts, Admin (users, roles),
+│   │   │                   Settings and Audit, Notifications
+│   │   ├── App.jsx         routes
+│   │   └── styles.css
+│   └── .env.example
+├── Resources/              design PDF (V4) and documentation
+│   └── docs/               user manual (MD and PDF), MVP notes, solution design, screenshots
+├── northstar-contracts-openapi.json   API contract, generated
+└── README.md
 ```
 
 ## Run it
 
 Needs Python 3.12+, Node 18+ and Docker (PostgreSQL and Mailpit), all on this machine.
 
-**1. Database and mail catcher**
+**1. Database and mail catcher** (the table structure is also in `Database/createTableStructure.sql`)
 
 ```
 docker run -d --name northstar-pg -p 5440:5432 -e POSTGRES_USER=northstar -e POSTGRES_PASSWORD=northstar -e POSTGRES_DB=northstar postgres:16
@@ -55,7 +99,7 @@ docker run -d --name northstar-mailpit -p 1025:1025 -p 8025:8025 axllent/mailpit
 **2. Backend API** (tables and demo data are created on the first start)
 
 ```
-cd backend
+cd BackEnd
 python -m venv .venv
 .venv\Scripts\pip install -r requirements-dev.txt
 .venv\Scripts\python -m uvicorn app.main:app --port 8101
@@ -64,14 +108,14 @@ python -m venv .venv
 **3. Notification worker** (a separate process: daily scan at the configured time with catch-up, and email delivery with retry)
 
 ```
-cd backend
+cd BackEnd
 .venv\Scripts\python -m app.worker
 ```
 
 **4. UI**
 
 ```
-cd ui
+cd FrontEnd
 npm install
 npm run dev
 ```
@@ -83,9 +127,13 @@ npm run dev
 | Sent emails (Mailpit) | http://localhost:8025 |
 | PostgreSQL | localhost:5440, database `northstar`, user and password `northstar` (demo values) |
 
+**Mailpit** is a local mail catcher. The worker sends reminder and review emails to it on port 1025 and nothing leaves your machine; open http://localhost:8025 to read them. In a real deployment, point the `NORTHSTAR_SMTP_*` settings at your own mail server instead.
+
+Quick check that everything is up: `curl http://localhost:8101/api/v1/health` returns `{"status":"ok"}`, and the UI loads at http://localhost:5190. Sign in with a demo user below.
+
 ### Settings
 
-All settings are `NORTHSTAR_*` environment variables, or entries in `backend/.env` (read by pydantic-settings).
+All settings are `NORTHSTAR_*` environment variables, or entries in `BackEnd/.env` (read by pydantic-settings).
 
 | Variable | Purpose |
 |---|---|
@@ -99,6 +147,8 @@ All settings are `NORTHSTAR_*` environment variables, or entries in `backend/.en
 | `NORTHSTAR_EMBED_WORKER=true` | Run the worker inside the API for a quick demo |
 | `NORTHSTAR_SEED_WORKFLOW=false` | Start without in-flight demo requests |
 
+The UI reads one setting, `VITE_API_URL` (default `http://localhost:8101`), from `FrontEnd/.env`. Copy `FrontEnd/.env.example` and `BackEnd/.env.example` to `.env` to change anything.
+
 Never commit real credentials. The defaults above are throwaway demo values.
 
 ### Reset the demo data
@@ -109,7 +159,7 @@ Stop the API and the worker, then:
 docker exec northstar-pg psql -U northstar -d northstar -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 ```
 
-Delete `backend/storage/`, optionally clear Mailpit, and start the API again. It recreates the tables and the demo data.
+Delete `BackEnd/storage/`, optionally clear Mailpit, and start the API again. It recreates the tables and the demo data.
 
 ## Demo users
 
@@ -144,7 +194,7 @@ Password for all: `Northstar#2026`
 The tests use a separate database `northstar_test` (create it once: `docker exec northstar-pg createdb -U northstar northstar_test`) and wipe it on every run. Override with `NORTHSTAR_TEST_DATABASE_URL`.
 
 ```
-cd backend
+cd BackEnd
 .venv\Scripts\python -m pytest -q
 .venv\Scripts\ruff check app tests
 .venv\Scripts\ruff format app tests
@@ -152,6 +202,26 @@ cd backend
 
 117 tests. They need the PostgreSQL container but not Mailpit (SMTP is replaced by a test double). A full run takes a few minutes.
 
+## Regenerating the exports
+
+After changing the models or the routes, rerun the exporter from `BackEnd`; it rewrites `Database/createTableStructure.sql` and `northstar-contracts-openapi.json`:
+
+```
+.venv\Scripts\python tools_export.py
+```
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| UI shows a network error or cannot sign in | The API is not running on port 8101, or `VITE_API_URL` points elsewhere. Check the health URL above. |
+| `npm run dev` says port 5190 is in use | Another copy of the UI is running. The port is fixed on purpose; stop the other one. |
+| API fails to start with a connection error | The `northstar-pg` container is not running (`docker start northstar-pg`) or the port or password differs from `NORTHSTAR_DATABASE_URL`. |
+| No emails in Mailpit | The worker is not running, or the contract is not yet inside a reminder threshold. The in-app bell still works without it. |
+| Old data or a schema error after pulling changes | Tables are only created, never altered. Reset the demo data (above). |
+| A user cannot see a contract that others can | Record scope: the user neither owns, created, nor is assigned to it. This is intended. |
+| `/docs` returns 404 | `NORTHSTAR_ENVIRONMENT` is not `local` or `staging`. |
+
 ## Known limits
 
-No reviewer reassignment or delegation, no maker-checker on administration changes, no screen to grant access to a single contract, no login rate limit or password-change flow, no automatic job to apply a future-dated execution, no virus scanning of uploads, and no database migrations (tables are created on startup). The full list and the reasons are in [docs/MVP.md](docs/MVP.md) and [docs/SOLUTION_DESIGN.md](docs/SOLUTION_DESIGN.md).
+No reviewer reassignment or delegation, no maker-checker on administration changes, no screen to grant access to a single contract, no login rate limit or password-change flow, no automatic job to apply a future-dated execution, no virus scanning of uploads, and no database migrations (tables are created on startup). The full list and the reasons are in [Resources/docs/MVP.md](Resources/docs/MVP.md) and [Resources/docs/SOLUTION_DESIGN.md](Resources/docs/SOLUTION_DESIGN.md).

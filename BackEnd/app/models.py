@@ -1,5 +1,5 @@
 """
-V4 data model: 19 logical tables (15 core + 4 notification). Authorized records are never overwritten by a proposal:
+V4 data model: 18 tables (14 core + 4 notification). Authorized records are never overwritten by a proposal:
 a contract's effective terms come from `effective_revision`, a proposal lives in a request revision (JSON snapshot).
 """
 

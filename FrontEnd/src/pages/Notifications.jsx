@@ -1,8 +1,9 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button, Input, List, Select, Space, message } from "antd";
-import { api, errorInfo } from "./api.js";
-import { Loading, Page, Pager, Pill, useLoad } from "./common.jsx";
+import { api, errorInfo } from "../api/client.js";
+import { Loading, Page, Pager, Pill } from "../components/common.jsx";
+import { useLoad } from "../hooks/useLoad.js";
 
 export const timeAgo = (iso) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);

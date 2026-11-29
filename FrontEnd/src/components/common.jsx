@@ -1,10 +1,9 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React from "react";
 import { Alert, Card, Pagination, Space, Tooltip } from "antd";
 import {
   AuditOutlined, CheckCircleOutlined, EditOutlined, EyeOutlined, FileDoneOutlined, FileSyncOutlined, HistoryOutlined, RedoOutlined, ReloadOutlined, SendOutlined, StopOutlined,
 } from "@ant-design/icons";
 import { Link } from "react-router-dom";
-import { errorText } from "./api.js";
 
 const pillFor = {
   ACTIVE: "pill-blue", PENDING_ACTIVATION: "pill-amber", EXPIRED: "pill-red", INACTIVE: "pill-grey", TERMINATED: "pill-grey", LOCKED: "pill-red",
@@ -31,13 +30,6 @@ export const SCOPE = { ALL_RECORDS: "All records", OWN_RECORDS: "Own records", O
 export const TYPE = { NEW: "New", CHANGE: "Change", REVISION: "Revision", RENEWAL: "Renewal" };
 export const STAGE = { FINANCE: "Finance review", LEGAL: "Legal review", FINAL: "Final decision" };
 
-export function useLoad(fn, deps = []) {
-  const [data, setData] = useState(null);
-  const [error, setError] = useState(null);
-  const reload = useCallback(() => fn().then((d) => { setData(d); setError(null); }).catch((e) => setError(errorText(e))), deps); // eslint-disable-line
-  useEffect(() => { reload(); }, [reload]);
-  return [data, reload, error];
-}
 
 export const Page = ({ title, sub, extra, children }) => (
   <Card className="customer-details">

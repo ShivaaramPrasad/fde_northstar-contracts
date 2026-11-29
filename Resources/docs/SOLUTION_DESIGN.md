@@ -23,7 +23,7 @@ Notification worker (python -m app.worker)  -> notify.scheduled_scan + notify.de
 - Files: stored once under a random key outside any web path, with SHA-256, MIME and size recorded; downloads stream through an authorized, audited endpoint and re-verify the hash. PDF and DOCX only, 10 MB, content checked against the type.
 - A new request never overwrites the effective contract. Effective terms are the JSON snapshot of the executed revision; a proposal lives in `request_revisions`.
 
-## Data model (19 logical tables)
+## Data model (18 tables)
 
 | Group | Tables |
 |---|---|

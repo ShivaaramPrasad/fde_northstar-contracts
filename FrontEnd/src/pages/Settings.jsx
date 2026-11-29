@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tabs, message } from "antd";
-import { api, errorInfo } from "./api.js";
-import { Loading, OpIcon, OpRow, Page, Pill, can, fmtTime, useLoad } from "./common.jsx";
+import { api, errorInfo } from "../api/client.js";
+import { Loading, OpIcon, OpRow, Page, Pill, can, fmtTime } from "../components/common.jsx";
+import { useLoad } from "../hooks/useLoad.js";
 
 export function Audit({ user }) {
   const [q, setQ] = useState({ search: "", module: "", action: "" });
