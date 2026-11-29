@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Form, Input, Modal, Select, Space, Table, message } from "antd";
 import { api, errorInfo } from "./api.js";
-import { Field, Loading, Page, Pager, Pill, can, fmtDate, useLoad } from "./common.jsx";
+import { Field, Loading, OpIcon, OpRow, Page, Pager, Pill, can, fmtDate, useLoad } from "./common.jsx";
 
 const COUNTRIES = { IN: "India", GB: "United Kingdom", US: "United States", IE: "Ireland", AE: "United Arab Emirates", SG: "Singapore", DE: "Germany" };
 
@@ -35,7 +35,7 @@ export function Suppliers({ user }) {
             { title: "Country", render: (_, s) => COUNTRIES[s.country] || s.country },
             { title: "Contracts", dataIndex: "contract_count" },
             { title: "Status", render: (_, s) => <Pill k={s.working_status} /> },
-            { title: "Operation", render: (_, s) => <Space><Link to={`/suppliers/${s.id}`}>View</Link>{can(user, "SUPPLIERS.MODIFY") && <Link to={`/suppliers/${s.id}/edit`}>Edit</Link>}</Space> },
+            { title: "Operation", render: (_, s) => <OpRow><OpIcon label="View" to={`/suppliers/${s.id}`} />{can(user, "SUPPLIERS.MODIFY") && <OpIcon label="Edit" to={`/suppliers/${s.id}/edit`} />}</OpRow> },
           ]} />
         <Pager page={page} size={10} total={data?.total || 0} onChange={setPage} />
         <div className="access-note text-muted mt-2">Duplicate prevention applies on create and update; inactive supplier records remain searchable to authorized users.</div>

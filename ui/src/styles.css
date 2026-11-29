@@ -306,9 +306,23 @@ a {
   font-size: 18px;
   color: #344054;
   display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  padding: 0;
+  transition: background-color 0.15s, color 0.15s;
 }
 .op-icon:hover {
   color: var(--primary_color);
+  background: #e6f0fa;
+}
+.op-icon.op-danger:hover {
+  color: #c0261b;
+  background: #fef3f2;
 }
 .op-note {
   font-size: 11px;
@@ -589,7 +603,7 @@ td, th, .info-value { overflow-wrap: anywhere; }
 .ant-table-wrapper { max-width: 100%; }
 .ant-table-content { overflow-x: auto; }
 .ant-table-thead > tr > th { white-space: nowrap; font-weight: 600; }
-.ant-table-tbody > tr > td a { display: inline-block; padding: 2px 2px; min-height: 24px; }
+.ant-table-tbody > tr > td a:not(.op-icon) { display: inline-block; padding: 2px 2px; min-height: 24px; }
 .ant-table-tbody > tr:hover > td { background: #f5f8ff !important; }
 .ant-empty-description { color: var(--muted); }
 

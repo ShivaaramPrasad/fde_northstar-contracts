@@ -2,7 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Alert, Button, Checkbox, Form, Input, Radio, Select, Space, Table, message } from "antd";
 import { api, errorInfo } from "./api.js";
-import { Loading, Page, Pill, SCOPE, can, useLoad } from "./common.jsx";
+import { Loading, OpIcon, OpRow, Page, Pill, SCOPE, can, useLoad } from "./common.jsx";
 
 export function Users({ user }) {
   const nav = useNavigate();
@@ -27,7 +27,7 @@ export function Users({ user }) {
             { title: "Username", dataIndex: "username" }, { title: "Full name", dataIndex: "full_name" }, { title: "Role", dataIndex: "role" },
             { title: "Access scope", render: (_, u) => SCOPE[u.access_scope] }, { title: "Working status", render: (_, u) => <Pill k={u.working_status} /> },
             { title: "Credential", render: (_, u) => (u.credential_setup === "DONE" ? "Set" : <Pill k="PENDING" />) },
-            { title: "Operation", render: (_, u) => <Space><Link to={`/users/${u.id}`}>View / Modify</Link>{can(user, "USERS.MODIFY") && u.id !== user.id && <a onClick={() => toggle(u)}>{u.working_status === "ACTIVE" ? "Deactivate" : "Activate"}</a>}</Space> },
+            { title: "Operation", render: (_, u) => <OpRow><OpIcon label={can(user, "USERS.MODIFY") ? "Modify" : "View"} to={`/users/${u.id}`} />{can(user, "USERS.MODIFY") && u.id !== user.id && <OpIcon label={u.working_status === "ACTIVE" ? "Deactivate" : "Activate"} danger={u.working_status === "ACTIVE"} onClick={() => toggle(u)} />}</OpRow> },
           ]} />
         <div className="access-note text-muted mt-2">Inactive or not-yet-activated accounts cannot access the application. Deactivation blocks the very next request.</div>
       </Loading>
@@ -107,7 +107,7 @@ export function Roles({ user }) {
           columns={[
             { title: "Role name", dataIndex: "role_name" }, { title: "Description", dataIndex: "description" }, { title: "Access scope", render: (_, r) => SCOPE[r.access_scope] },
             { title: "Review step", render: (_, r) => r.review_stage || "—" }, { title: "Users", dataIndex: "users" }, { title: "Working status", render: (_, r) => <Pill k={r.working_status} /> },
-            { title: "Operation", render: (_, r) => <Link to={`/roles/${r.id}`}>View / Modify</Link> },
+            { title: "Operation", render: (_, r) => <OpRow><OpIcon label={can(user, "ROLES.MODIFY") ? "Modify" : "View"} to={`/roles/${r.id}`} /></OpRow> },
           ]} />
         <div className="access-note text-muted mt-2">Role changes take effect on the very next request of every user holding the role.</div>
       </Loading>

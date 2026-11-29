@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Button, Checkbox, Descriptions, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tabs, message } from "antd";
 import { api, errorInfo } from "./api.js";
-import { Loading, Page, Pill, can, fmtTime, useLoad } from "./common.jsx";
+import { Loading, OpIcon, OpRow, Page, Pill, can, fmtTime, useLoad } from "./common.jsx";
 
 export function Audit({ user }) {
   const [q, setQ] = useState({ search: "", module: "", action: "" });
@@ -48,7 +48,7 @@ export function Audit({ user }) {
         <Table className="action-table" rowKey="id" dataSource={del?.items || []} loading={!del} size="middle" pagination={{ pageSize: 10, hideOnSinglePage: true }}
           columns={[{ title: "Delivery ID", render: (_, d) => `EM-${d.id}` }, { title: "Contract / Event", render: (_, d) => `${d.contract_code || "—"} / ${d.event}` }, { title: "Recipient", dataIndex: "recipient" },
             { title: "Status", render: (_, d) => <Pill k={d.status} /> }, { title: "Attempts", dataIndex: "attempts" }, { title: "Last attempt", render: (_, d) => fmtTime(d.last_attempt_at) },
-            { title: "Operation", render: (_, d) => <Space><a onClick={() => setPick(d)}>View</a>{d.status === "FAILED" && can(user, "NOTIFICATION_DELIVERY.RETRY") && <a onClick={() => retry(d)}>Retry</a>}</Space> }]} />
+            { title: "Operation", render: (_, d) => <OpRow><OpIcon label="View" onClick={() => setPick(d)} />{d.status === "FAILED" && can(user, "NOTIFICATION_DELIVERY.RETRY") && <OpIcon label="Retry" onClick={() => retry(d)} />}</OpRow> }]} />
         {pick && <Alert className="mt-3" type={pick.status === "FAILED" ? "error" : "info"} showIcon closable onClose={() => setPick(null)} message={`Delivery details: EM-${pick.id}`} description={`${pick.error_code || "No error"} | ${pick.status === "FAILED" ? "Retry eligible" : pick.status} | Message ID ${pick.message_id}`} />}
         <div className="access-note text-muted mt-2">SENT means SMTP accepted the message, not proof of inbox delivery. Retry is an audited admin action; recipient access is rechecked before sending.</div>
       </Loading>}

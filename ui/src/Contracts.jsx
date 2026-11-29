@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { Alert, Button, Form, Input, InputNumber, Modal, Select, Space, Table, Tabs, Upload, message } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
 import { api, errorInfo } from "./api.js";
-import { Field, LABELS, Loading, Page, Pager, Pill, STAGE, TYPE, can, fmtDate, fmtTime, money, useLoad } from "./common.jsx";
+import { Field, LABELS, Loading, OpIcon, OpRow, Page, Pager, Pill, STAGE, TYPE, can, fmtDate, fmtTime, money, useLoad } from "./common.jsx";
 
 const ACTION_LABEL = { RENEW: "Renew", MODIFY: "Modify", REVISE: "Revise", INITIATE: "Initiate", EDIT_REQUEST: "Edit", AUTHORIZE: "Authorize", EXECUTE: "Execute" };
 const NEW_PATH = { RENEW: "renewal", MODIFY: "change", REVISE: "revision" };
@@ -20,11 +20,11 @@ function Operations({ c }) {
     return `/requests/${c.request_id}`;
   };
   return (
-    <Space size="small" wrap>
-      <Link to={`/contracts/${c.id}`}>View</Link>
-      {c.request_id && <Link to={`/contracts/${c.id}?tab=history`}>History</Link>}
-      {["MODIFY", "RENEW", "REVISE", "EDIT_REQUEST", "INITIATE", "AUTHORIZE", "EXECUTE"].filter((a) => acts.includes(a)).filter((a) => !(a === "EDIT_REQUEST" && acts.includes("INITIATE"))).map((a) => <Link key={a} to={link(a)}>{ACTION_LABEL[a]}</Link>)}
-    </Space>
+    <OpRow>
+      <OpIcon label="View" to={`/contracts/${c.id}`} />
+      {c.request_id && <OpIcon label="History" to={`/contracts/${c.id}?tab=history`} />}
+      {["MODIFY", "RENEW", "REVISE", "EDIT_REQUEST", "INITIATE", "AUTHORIZE", "EXECUTE"].filter((a) => acts.includes(a)).filter((a) => !(a === "EDIT_REQUEST" && acts.includes("INITIATE"))).map((a) => <OpIcon key={a} label={ACTION_LABEL[a]} to={link(a)} />)}
+    </OpRow>
   );
 }
 
