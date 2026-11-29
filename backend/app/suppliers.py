@@ -1,4 +1,5 @@
 """Supplier master: register, maintain, never duplicate. Unique on country + normalised registration id and on the normalised legal name."""
+
 import difflib
 import re
 
@@ -25,14 +26,30 @@ def reg_norm(value: str) -> str:
 
 def _need(user: User, db: Session, code: str, what: str, supplier: Supplier | None = None) -> None:
     if not user.can(code):
-        refuse(db, user, 403, "FORBIDDEN", f"You do not have permission to {what}", entity_type="supplier", entity_id=supplier.id if supplier else None, details={"attempted": code})
+        refuse(
+            db, user, 403, "FORBIDDEN", f"You do not have permission to {what}", entity_type="supplier", entity_id=supplier.id if supplier else None, details={"attempted": code}
+        )
 
 
 def view(s: Supplier, contract_count: int = 0) -> dict:
-    return {"id": s.id, "supplier_code": s.supplier_code, "legal_name": s.legal_name, "category": s.category, "country": s.country,
-            "registration_id": s.registration_id, "tax_id": s.tax_id, "contact_name": s.contact_name, "email": s.email, "phone": s.phone,
-            "address": s.address, "owner_id": s.owner_id, "owner_name": s.owner.full_name, "working_status": s.working_status,
-            "contract_count": contract_count, "row_version": s.row_version}
+    return {
+        "id": s.id,
+        "supplier_code": s.supplier_code,
+        "legal_name": s.legal_name,
+        "category": s.category,
+        "country": s.country,
+        "registration_id": s.registration_id,
+        "tax_id": s.tax_id,
+        "contact_name": s.contact_name,
+        "email": s.email,
+        "phone": s.phone,
+        "address": s.address,
+        "owner_id": s.owner_id,
+        "owner_name": s.owner.full_name,
+        "working_status": s.working_status,
+        "contract_count": contract_count,
+        "row_version": s.row_version,
+    }
 
 
 def _counts(db: Session, user: User, ids: list[int]) -> dict[int, int]:
@@ -132,8 +149,12 @@ def create(db: Session, user: User, data: dict, ack: bool) -> tuple[Supplier, li
     if exact:
         record(db, user, "SUPPLIER_DUPLICATE_BLOCKED", entity_type="supplier", entity_id=exact.id, details={"attempted": d["legal_name"], "reasons": reasons})
         db.commit()
-        raise Refusal(409, "DUPLICATE_SUPPLIER", f"This looks like a duplicate of '{_shown(db, user, exact)['legal_name']}' ({', '.join(reasons)}). Open the existing record instead.",
-                      {"duplicate_of": _shown(db, user, exact), "reasons": reasons})
+        raise Refusal(
+            409,
+            "DUPLICATE_SUPPLIER",
+            f"This looks like a duplicate of '{_shown(db, user, exact)['legal_name']}' ({', '.join(reasons)}). Open the existing record instead.",
+            {"duplicate_of": _shown(db, user, exact), "reasons": reasons},
+        )
     warnings = [_shown(db, user, s) for s in similar]
     if warnings and not ack:
         record(db, user, "SUPPLIER_SIMILAR_WARNING", entity_type="supplier", details={"attempted": d["legal_name"], "similar": [w["legal_name"] for w in warnings]})
@@ -141,13 +162,36 @@ def create(db: Session, user: User, data: dict, ack: bool) -> tuple[Supplier, li
         raise Refusal(409, "POTENTIAL_DUPLICATE", "A similar supplier name exists. Verify it, then resubmit with duplicate_warning_ack=true.", {"similar": warnings})
     now = clock.now()
     nxt = (db.scalar(select(func.max(Supplier.id))) or 0) + 1
-    s = Supplier(supplier_code=f"SUP-{nxt:04d}", legal_name=d["legal_name"], name_key=name_key(d["legal_name"]), category=d["category"], country=d["country"],
-                 registration_id=d["registration_id"], registration_norm=reg_norm(d["registration_id"]), tax_id=d["tax_id"] or None, contact_name=d["contact_name"],
-                 email=d["email"], phone=d["phone"], address=d["address"], owner_id=owner.id, working_status=ACTIVE, created_at=now, updated_at=now)
+    s = Supplier(
+        supplier_code=f"SUP-{nxt:04d}",
+        legal_name=d["legal_name"],
+        name_key=name_key(d["legal_name"]),
+        category=d["category"],
+        country=d["country"],
+        registration_id=d["registration_id"],
+        registration_norm=reg_norm(d["registration_id"]),
+        tax_id=d["tax_id"] or None,
+        contact_name=d["contact_name"],
+        email=d["email"],
+        phone=d["phone"],
+        address=d["address"],
+        owner_id=owner.id,
+        working_status=ACTIVE,
+        created_at=now,
+        updated_at=now,
+    )
     db.add(s)
     db.flush()
     s.owner = owner
-    record(db, user, "SUPPLIER_CREATED", entity_type="supplier", entity_id=s.id, new={"legal_name": s.legal_name, "supplier_code": s.supplier_code}, details={"acknowledged_similar": bool(warnings)})
+    record(
+        db,
+        user,
+        "SUPPLIER_CREATED",
+        entity_type="supplier",
+        entity_id=s.id,
+        new={"legal_name": s.legal_name, "supplier_code": s.supplier_code},
+        details={"acknowledged_similar": bool(warnings)},
+    )
     db.commit()
     return s, warnings
 
@@ -166,9 +210,19 @@ def update(db: Session, user: User, supplier_id: int, data: dict, ack: bool) -> 
     if exact:
         record(db, user, "SUPPLIER_DUPLICATE_BLOCKED", entity_type="supplier", entity_id=s.id, details={"attempted": d["legal_name"], "reasons": reasons})
         db.commit()
-        raise Refusal(409, "DUPLICATE_SUPPLIER", f"These details would duplicate '{_shown(db, user, exact)['legal_name']}' ({', '.join(reasons)}).", {"duplicate_of": _shown(db, user, exact), "reasons": reasons})
+        raise Refusal(
+            409,
+            "DUPLICATE_SUPPLIER",
+            f"These details would duplicate '{_shown(db, user, exact)['legal_name']}' ({', '.join(reasons)}).",
+            {"duplicate_of": _shown(db, user, exact), "reasons": reasons},
+        )
     if similar and not ack and d["legal_name"] != s.legal_name:
-        raise Refusal(409, "POTENTIAL_DUPLICATE", "A similar supplier name exists. Verify it, then resubmit with duplicate_warning_ack=true.", {"similar": [_shown(db, user, x) for x in similar]})
+        raise Refusal(
+            409,
+            "POTENTIAL_DUPLICATE",
+            "A similar supplier name exists. Verify it, then resubmit with duplicate_warning_ack=true.",
+            {"similar": [_shown(db, user, x) for x in similar]},
+        )
     owner_id = data.get("owner_id", s.owner_id)
     if owner_id != s.owner_id:
         o = db.get(User, owner_id)

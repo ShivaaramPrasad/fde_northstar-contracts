@@ -1,4 +1,5 @@
 """Authentication, users, roles, settings, audit history and the dashboard."""
+
 from sqlalchemy import select
 
 from app.db import SessionLocal
@@ -11,6 +12,7 @@ def login(api, username, password=PASSWORD):
 
 
 # ---------------------------------------------------------------- sign-in
+
 
 def test_login_returns_token_role_and_scope(api):
     r = login(api, "procurement01")
@@ -47,7 +49,15 @@ def test_role_comes_from_the_database_not_the_token(api):
 
 # ---------------------------------------------------------------- users
 
-NEW_USER = {"username": "ops01", "full_name": "Ops One", "email": "ops01@example.com", "mobile": "+91 90000 00009", "employee_id": "EMP-9", "department": "Procurement", "force_password_change": True}
+NEW_USER = {
+    "username": "ops01",
+    "full_name": "Ops One",
+    "email": "ops01@example.com",
+    "mobile": "+91 90000 00009",
+    "employee_id": "EMP-9",
+    "department": "Procurement",
+    "force_password_change": True,
+}
 
 
 def role_id(api, name):
@@ -118,6 +128,7 @@ def test_users_and_roles_screens_need_their_own_permissions(api):
 
 # ---------------------------------------------------------------- roles and permissions
 
+
 def test_permission_catalog_and_role_detail(api):
     cat = api.get("/permissions", "admin.maker").json()["items"]
     assert {"CONTRACTS.AUTHORIZE", "SETTINGS.MODIFY", "NOTIFICATION_DELIVERY.RETRY"} <= {p["code"] for p in cat}
@@ -169,6 +180,7 @@ def test_authorize_permission_alone_does_not_make_someone_a_reviewer(api, add_us
 
 # ---------------------------------------------------------------- audit history
 
+
 def test_audit_history_is_scoped_by_permission_and_source_record(api):
     api.submit("CTR-004")
     assert api.get("/audit", "finance02").status_code == 403  # no AUDIT_HISTORY.VIEW grant
@@ -194,6 +206,7 @@ def test_audit_events_are_append_only_through_the_api(api):
 
 
 # ---------------------------------------------------------------- settings and dashboard
+
 
 def test_settings_read_and_allowlisted_edit(api):
     s = api.get("/settings", "admin.maker").json()

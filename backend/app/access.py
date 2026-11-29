@@ -3,6 +3,7 @@ Who may see and do what. Two layers, both enforced here (the UI only hides butto
   1. a permission grant on the user's role (e.g. CONTRACTS.INITIATE)
   2. record scope: ALL_RECORDS / OWN_RECORDS / OWN_ASSIGNED
 """
+
 from sqlalchemy import exists, or_, select
 from sqlalchemy.orm import Session
 

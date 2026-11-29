@@ -7,6 +7,7 @@ Rules the business asked for:
   - Finance and Legal review in parallel, then a FINAL task; nobody approves their own work; decisions are bound to one frozen revision
   - authorization is not signing: a human records signed evidence in a separate gate
 """
+
 import hashlib
 import json
 import re
@@ -63,7 +64,17 @@ REQUEST_PERMISSION = {NEW: "CONTRACTS.CREATE", CHANGE: "CONTRACTS.MODIFY", REVIS
 
 def _need(db: Session, user: User, code: str, what: str, contract: Contract | None = None) -> None:
     if not user.can(code):
-        refuse(db, user, 403, "FORBIDDEN", f"You do not have permission to {what}", contract=contract, entity_type="contract", entity_id=contract.id if contract else None, details={"attempted": code})
+        refuse(
+            db,
+            user,
+            403,
+            "FORBIDDEN",
+            f"You do not have permission to {what}",
+            contract=contract,
+            entity_type="contract",
+            entity_id=contract.id if contract else None,
+            details={"attempted": code},
+        )
 
 
 def visible_contract(db: Session, user: User, contract_id: int, attempted: str = "VIEW") -> Contract:
@@ -85,6 +96,7 @@ def _lock(db: Session, contract_id: int) -> Contract:
 
 # ------------------------------------------------------------------ terms (the snapshot of a proposal)
 
+
 def _clean_terms(raw: dict, db: Session, need_document: bool = False, contract: Contract | None = None) -> dict:
     t = {k: raw.get(k) for k in TERM_FIELDS}
     missing = [k for k in TERM_FIELDS if t[k] in (None, "")]
@@ -93,19 +105,19 @@ def _clean_terms(raw: dict, db: Session, need_document: bool = False, contract: 
     try:
         start, expiry = date.fromisoformat(str(t["start_date"])), date.fromisoformat(str(t["expiry_date"]))
     except ValueError:
-        raise Refusal(422, "VALIDATION_ERROR", "Dates must be YYYY-MM-DD")
+        raise Refusal(422, "VALIDATION_ERROR", "Dates must be YYYY-MM-DD") from None
     if expiry <= start:
         raise Refusal(422, "VALIDATION_ERROR", "Expiry date must be after the start date")
     try:
         value = Decimal(str(t["value"]))
     except InvalidOperation:
-        raise Refusal(422, "VALIDATION_ERROR", "Value must be a number")
+        raise Refusal(422, "VALIDATION_ERROR", "Value must be a number") from None
     if value < 0:
         raise Refusal(422, "VALIDATION_ERROR", "Value cannot be negative")
     try:
         days = int(t["notice_days"])
     except (TypeError, ValueError):
-        raise Refusal(422, "VALIDATION_ERROR", "Notice period must be a whole number of days")
+        raise Refusal(422, "VALIDATION_ERROR", "Notice period must be a whole number of days") from None
     if days < 0 or days != float(t["notice_days"]):
         raise Refusal(422, "VALIDATION_ERROR", "Notice period must be a whole number of days, zero or more")
     if not re.fullmatch(r"[A-Z]{3}", str(t["currency"]).upper()):
@@ -113,9 +125,18 @@ def _clean_terms(raw: dict, db: Session, need_document: bool = False, contract: 
     owner = db.get(User, t["owner_id"])
     if owner is None or not owner.active:
         raise Refusal(422, "VALIDATION_ERROR", "The contract owner must be an active user")
-    terms = {"title": str(t["title"]).strip(), "type": str(t["type"]).strip(), "reference": str(t["reference"]).strip(), "owner_id": owner.id,
-             "start_date": start.isoformat(), "expiry_date": expiry.isoformat(), "value": f"{value:.2f}", "currency": str(t["currency"]).upper(),
-             "renewal_type": str(t["renewal_type"]), "notice_days": days}
+    terms = {
+        "title": str(t["title"]).strip(),
+        "type": str(t["type"]).strip(),
+        "reference": str(t["reference"]).strip(),
+        "owner_id": owner.id,
+        "start_date": start.isoformat(),
+        "expiry_date": expiry.isoformat(),
+        "value": f"{value:.2f}",
+        "currency": str(t["currency"]).upper(),
+        "renewal_type": str(t["renewal_type"]),
+        "notice_days": days,
+    }
     description = str(raw.get("description") or "").strip()
     if len(description) > 1000:
         raise Refusal(422, "VALIDATION_ERROR", "Description can be at most 1000 characters")
@@ -138,10 +159,15 @@ def _notice(terms: dict) -> str:
 
 def _diff(old: dict | None, new: dict) -> list[dict]:
     old = old or {}
-    return [{"field": k, "existing": old.get(k), "proposed": new.get(k)} for k in (*TERM_FIELDS, *OPTIONAL_TERMS, "agreement_version_id") if (old.get(k) or None) != (new.get(k) or None)]
+    return [
+        {"field": k, "existing": old.get(k), "proposed": new.get(k)}
+        for k in (*TERM_FIELDS, *OPTIONAL_TERMS, "agreement_version_id")
+        if (old.get(k) or None) != (new.get(k) or None)
+    ]
 
 
 # ------------------------------------------------------------------ requests
+
 
 def _code(db: Session, prefix: str, model) -> str:
     return f"{prefix}-{(db.scalar(select(func.max(model.id))) or 0) + 1:03d}"
@@ -149,12 +175,27 @@ def _code(db: Session, prefix: str, model) -> str:
 
 def _new_request(db: Session, user: User, contract: Contract, type: str, terms: dict, reason: str) -> ContractRequest:
     now = clock.now()
-    req = ContractRequest(request_code=_code(db, "REQ", ContractRequest), contract_id=contract.id, type=type, status=DRAFT, cycle_key=(contract.effective or {}).get("expiry_date", ""),
-                          created_by=user.id, created_at=now, updated_at=now)
+    req = ContractRequest(
+        request_code=_code(db, "REQ", ContractRequest),
+        contract_id=contract.id,
+        type=type,
+        status=DRAFT,
+        cycle_key=(contract.effective or {}).get("expiry_date", ""),
+        created_by=user.id,
+        created_at=now,
+        updated_at=now,
+    )
     db.add(req)
     db.flush()
-    rev = RequestRevision(request_id=req.id, contract_id=contract.id, revision_no=1, base_revision_id=contract.effective_revision_id, agreement_version_id=terms.get("agreement_version_id"),
-                          snapshot=json.dumps(terms), reason=reason)
+    rev = RequestRevision(
+        request_id=req.id,
+        contract_id=contract.id,
+        revision_no=1,
+        base_revision_id=contract.effective_revision_id,
+        agreement_version_id=terms.get("agreement_version_id"),
+        snapshot=json.dumps(terms),
+        reason=reason,
+    )
     db.add(rev)
     db.flush()
     req.current_revision_id = rev.id
@@ -204,7 +245,7 @@ def create_request(db: Session, user: User, contract_id: int, type: str, reason:
         db.commit()
     except IntegrityError:  # the partial unique index caught a race the check above could not
         db.rollback()
-        raise Refusal(409, "DUPLICATE_OPEN_REQUEST", "Another request is already open for this contract")
+        raise Refusal(409, "DUPLICATE_OPEN_REQUEST", "Another request is already open for this contract") from None
     return req
 
 
@@ -269,10 +310,21 @@ def discard_request(db: Session, user: User, request_id: int) -> None:
 
 # ------------------------------------------------------------------ documents
 
+
 def upload_document(db: Session, user: User, contract_id: int, file_name: str, data: bytes, document_type: str, title: str, document_id: int | None) -> DocumentVersion:
     c = visible_contract(db, user, contract_id, "UPLOAD_DOCUMENT")
     if not any(user.can(p) for p in ("CONTRACTS.CREATE", "CONTRACTS.MODIFY", "CONTRACTS.RENEW", "CONTRACTS.REVISE", "CONTRACTS.EXECUTE")):
-        refuse(db, user, 403, "FORBIDDEN", "You do not have permission to upload documents", contract=c, entity_type="contract", entity_id=c.id, details={"attempted": "UPLOAD_DOCUMENT"})
+        refuse(
+            db,
+            user,
+            403,
+            "FORBIDDEN",
+            "You do not have permission to upload documents",
+            contract=c,
+            entity_type="contract",
+            entity_id=c.id,
+            details={"attempted": "UPLOAD_DOCUMENT"},
+        )
     if document_type not in ("AGREEMENT", "SUPPORTING", "SIGNED"):
         raise Refusal(422, "VALIDATION_ERROR", "Document type must be AGREEMENT, SUPPORTING or SIGNED")
     mime = storage.validate(file_name, data)
@@ -286,7 +338,9 @@ def upload_document(db: Session, user: User, contract_id: int, file_name: str, d
         db.flush()
     key, sha = storage.save(data)
     nxt = (db.scalar(select(func.max(DocumentVersion.version_no)).where(DocumentVersion.document_id == doc.id)) or 0) + 1
-    v = DocumentVersion(document_id=doc.id, version_no=nxt, file_key=key, file_name=file_name, mime_type=mime, size_bytes=len(data), sha256=sha, uploaded_by=user.id, uploaded_at=clock.now())
+    v = DocumentVersion(
+        document_id=doc.id, version_no=nxt, file_key=key, file_name=file_name, mime_type=mime, size_bytes=len(data), sha256=sha, uploaded_by=user.id, uploaded_at=clock.now()
+    )
     db.add(v)
     db.flush()
     v.document, v.uploader = doc, user
@@ -306,9 +360,20 @@ def document_view(v: DocumentVersion, c: Contract) -> dict:
     else:
         pending = c.open_request.current_revision.agreement_version_id if c.open_request and c.open_request.current_revision else None
         status = "PROPOSED" if v.id == pending else "HISTORICAL"
-    return {"version_id": v.id, "document_id": v.document_id, "version_no": v.version_no, "title": v.document.title, "document_type": v.document.document_type,
-            "file_name": v.file_name, "mime_type": v.mime_type, "size_bytes": v.size_bytes, "sha256": v.sha256, "status": status,
-            "uploaded_by": v.uploader.full_name, "uploaded_at": v.uploaded_at.isoformat()}
+    return {
+        "version_id": v.id,
+        "document_id": v.document_id,
+        "version_no": v.version_no,
+        "title": v.document.title,
+        "document_type": v.document.document_type,
+        "file_name": v.file_name,
+        "mime_type": v.mime_type,
+        "size_bytes": v.size_bytes,
+        "sha256": v.sha256,
+        "status": status,
+        "uploaded_by": v.uploader.full_name,
+        "uploaded_at": v.uploaded_at.isoformat(),
+    }
 
 
 def list_documents(db: Session, user: User, contract_id: int) -> list[dict]:
@@ -331,6 +396,7 @@ def download(db: Session, user: User, version_id: int) -> tuple[DocumentVersion,
 
 
 # ------------------------------------------------------------------ initiating a review
+
 
 def _pick_reviewer(db: Session, stage: str, exclude: set[int]) -> User | None:
     """The least-loaded eligible reviewer for a stage. Authorize permission alone is not enough: the role must be routed to that stage."""
@@ -376,14 +442,31 @@ def initiate(db: Session, user: User, request_id: int, expected: int) -> Contrac
     req.row_version += 1
     req.updated_at = clock.now()
     db.flush()
-    record(db, user, f"{req.type}_SUBMITTED", contract=c, request_id=req.id, revision_id=rev.id, entity_type="request", entity_id=req.id,
-           details={"revision_no": rev.revision_no, "assignees": {k: v.username for k, v in assignees.items()}})
-    notify.workflow_notice(db, req, "REVIEW_ASSIGNED", list(assignees.values()), f"{c.contract_code} {c.supplier.legal_name}: a {req.type.lower()} request ({req.request_code}) needs your review.", f"r{rev.id}")
+    record(
+        db,
+        user,
+        f"{req.type}_SUBMITTED",
+        contract=c,
+        request_id=req.id,
+        revision_id=rev.id,
+        entity_type="request",
+        entity_id=req.id,
+        details={"revision_no": rev.revision_no, "assignees": {k: v.username for k, v in assignees.items()}},
+    )
+    notify.workflow_notice(
+        db,
+        req,
+        "REVIEW_ASSIGNED",
+        list(assignees.values()),
+        f"{c.contract_code} {c.supplier.legal_name}: a {req.type.lower()} request ({req.request_code}) needs your review.",
+        f"r{rev.id}",
+    )
     db.commit()
     return req
 
 
 # ------------------------------------------------------------------ deciding a task
+
 
 def _self_reason(db: Session, user: User, task: ApprovalTask) -> str | None:
     rev, req = task.revision, task.revision.request
@@ -398,8 +481,15 @@ def _self_reason(db: Session, user: User, task: ApprovalTask) -> str | None:
 
 def can_decide(db: Session, user: User, task: ApprovalTask) -> bool:
     req = task.revision.request
-    return (task.status == PENDING and req.status == INITIATED and req.current_revision_id == task.revision_id and task.assignee_id == user.id
-            and user.can("CONTRACTS.AUTHORIZE") and user.role.review_stage == task.stage and _self_reason(db, user, task) is None)
+    return (
+        task.status == PENDING
+        and req.status == INITIATED
+        and req.current_revision_id == task.revision_id
+        and task.assignee_id == user.id
+        and user.can("CONTRACTS.AUTHORIZE")
+        and user.role.review_stage == task.stage
+        and _self_reason(db, user, task) is None
+    )
 
 
 def _fingerprint(action: str, remarks: str, expected_revision, expected_row_version) -> str:
@@ -447,7 +537,17 @@ def decide(db: Session, user: User, task_id: int, action: str, remarks: str, exp
     next_task = None
     if action == "APPROVE":
         t.status = APPROVED
-        record(db, user, f"{t.stage}_APPROVED", contract=c, request_id=req.id, revision_id=rev.id, entity_type="task", entity_id=t.id, details={"remarks": remarks, "revision_no": rev.revision_no})
+        record(
+            db,
+            user,
+            f"{t.stage}_APPROVED",
+            contract=c,
+            request_id=req.id,
+            revision_id=rev.id,
+            entity_type="task",
+            entity_id=t.id,
+            details={"remarks": remarks, "revision_no": rev.revision_no},
+        )
         first = [x for x in rev.tasks if x.stage in (FINANCE, LEGAL)]
         if t.stage in (FINANCE, LEGAL):
             if all(x.status == APPROVED for x in first):  # the join: both parallel reviews approved -> the FINAL task
@@ -458,7 +558,14 @@ def decide(db: Session, user: User, task_id: int, action: str, remarks: str, exp
                 db.add(ft)
                 db.flush()
                 next_task = {"id": ft.id, "stage": FINAL, "status": PENDING}
-                notify.workflow_notice(db, req, "REVIEW_ASSIGNED", [u], f"{c.contract_code} {c.supplier.legal_name}: Finance and Legal approved {req.request_code}; your final decision is needed.", f"final{rev.id}")
+                notify.workflow_notice(
+                    db,
+                    req,
+                    "REVIEW_ASSIGNED",
+                    [u],
+                    f"{c.contract_code} {c.supplier.legal_name}: Finance and Legal approved {req.request_code}; your final decision is needed.",
+                    f"final{rev.id}",
+                )
             else:
                 pending_stages = [x.stage for x in first if x.status == PENDING]
         else:
@@ -467,7 +574,14 @@ def decide(db: Session, user: User, task_id: int, action: str, remarks: str, exp
             record(db, user, f"{req.type}_AUTHORIZED", contract=c, request_id=req.id, revision_id=rev.id, entity_type="request", entity_id=req.id)
             if req.type == CHANGE and {d["field"] for d in _diff(c.effective, rev.data)} <= METADATA_ONLY:
                 _apply(db, user, c, req, rev, executed=False)
-            notify.workflow_notice(db, req, "REQUEST_AUTHORIZED", [maker, c.owner], f"{c.contract_code}: {req.request_code} was authorized. Authorization is not signing; record execution separately.", f"auth{rev.id}")
+            notify.workflow_notice(
+                db,
+                req,
+                "REQUEST_AUTHORIZED",
+                [maker, c.owner],
+                f"{c.contract_code}: {req.request_code} was authorized. Authorization is not signing; record execution separately.",
+                f"auth{rev.id}",
+            )
     else:
         t.status = T_RETURNED if action == "RETURN" else T_REJECTED
         for x in rev.tasks:
@@ -475,9 +589,21 @@ def decide(db: Session, user: User, task_id: int, action: str, remarks: str, exp
                 x.status = CANCELLED
         req.status = RETURNED if action == "RETURN" else REJECTED
         kind = "REQUEST_RETURNED" if action == "RETURN" else "REQUEST_REJECTED"
-        record(db, user, f"{t.stage}_{action}ED" if action == "RETURN" else f"{t.stage}_REJECTED", contract=c, request_id=req.id, revision_id=rev.id, entity_type="task", entity_id=t.id, details={"remarks": remarks})
+        record(
+            db,
+            user,
+            f"{t.stage}_{action}ED" if action == "RETURN" else f"{t.stage}_REJECTED",
+            contract=c,
+            request_id=req.id,
+            revision_id=rev.id,
+            entity_type="task",
+            entity_id=t.id,
+            details={"remarks": remarks},
+        )
         record(db, user, f"{req.type}_{req.status}", contract=c, request_id=req.id, revision_id=rev.id, entity_type="request", entity_id=req.id)
-        notify.workflow_notice(db, req, kind, [maker], f"{c.contract_code}: {req.request_code} was {req.status.lower()} at the {t.stage.title()} step. Remarks: {remarks}", f"{action.lower()}{t.id}")
+        notify.workflow_notice(
+            db, req, kind, [maker], f"{c.contract_code}: {req.request_code} was {req.status.lower()} at the {t.stage.title()} step. Remarks: {remarks}", f"{action.lower()}{t.id}"
+        )
     req.row_version += 1
     req.updated_at = now
     result = {"task_id": t.id, "task_status": t.status, "request_status": req.status, "row_version": req.row_version, "next_task": next_task, "pending_stages": pending_stages}
@@ -489,6 +615,7 @@ def decide(db: Session, user: User, task_id: int, action: str, remarks: str, exp
 
 # ------------------------------------------------------------------ execution: the separate gate
 
+
 def _apply(db: Session, user: User, c: Contract, req: ContractRequest, rev: RequestRevision, executed: bool) -> None:
     """Make the approved snapshot the effective record. Done in the same transaction as the state change and the audit event."""
     old = c.effective
@@ -498,10 +625,22 @@ def _apply(db: Session, user: User, c: Contract, req: ContractRequest, rev: Requ
     c.working_status = ACTIVE
     c.row_version += 1
     req.applied_at = clock.now()
-    record(db, user, "TERMS_APPLIED", contract=c, request_id=req.id, revision_id=rev.id, entity_type="contract", entity_id=c.id,
-           old={k: (old or {}).get(k) for k in (*TERM_FIELDS, *OPTIONAL_TERMS)}, new={k: rev.data.get(k) for k in (*TERM_FIELDS, *OPTIONAL_TERMS)})
+    record(
+        db,
+        user,
+        "TERMS_APPLIED",
+        contract=c,
+        request_id=req.id,
+        revision_id=rev.id,
+        entity_type="contract",
+        entity_id=c.id,
+        old={k: (old or {}).get(k) for k in (*TERM_FIELDS, *OPTIONAL_TERMS)},
+        new={k: rev.data.get(k) for k in (*TERM_FIELDS, *OPTIONAL_TERMS)},
+    )
     if executed:
-        notify.workflow_notice(db, req, "REQUEST_EXECUTED", [req.creator, c.owner], f"{c.contract_code}: {req.request_code} is now effective from {req.effective_from}.", f"exec{rev.id}")
+        notify.workflow_notice(
+            db, req, "REQUEST_EXECUTED", [req.creator, c.owner], f"{c.contract_code}: {req.request_code} is now effective from {req.effective_from}.", f"exec{rev.id}"
+        )
 
 
 def execute(db: Session, user: User, request_id: int, data: dict) -> dict:
@@ -510,7 +649,9 @@ def execute(db: Session, user: User, request_id: int, data: dict) -> dict:
     db.refresh(req)
     _need(db, user, "CONTRACTS.EXECUTE", "record execution", c)
     if req.created_by == user.id:
-        refuse(db, user, 403, "FORBIDDEN", "Execution needs a different person from the maker", contract=c, entity_type="request", entity_id=req.id, details={"attempted": "EXECUTE"})
+        refuse(
+            db, user, 403, "FORBIDDEN", "Execution needs a different person from the maker", contract=c, entity_type="request", entity_id=req.id, details={"attempted": "EXECUTE"}
+        )
     if req.status != AUTHORIZED or req.applied_at is not None:
         raise Refusal(409, "INVALID_STATE", "Only an authorized, not yet applied request can be executed")
     _stale(req, data.get("expected_row_version"))
@@ -520,23 +661,40 @@ def execute(db: Session, user: User, request_id: int, data: dict) -> dict:
     try:
         executed_on, effective_from = date.fromisoformat(data["executed_on"]), date.fromisoformat(data["effective_from"])
     except (KeyError, ValueError, TypeError):
-        raise Refusal(422, "VALIDATION_ERROR", "executed_on and effective_from must be YYYY-MM-DD")
+        raise Refusal(422, "VALIDATION_ERROR", "executed_on and effective_from must be YYYY-MM-DD") from None
     if executed_on > clock.today():
         raise Refusal(422, "VALIDATION_ERROR", "The execution date cannot be in the future")
     rev = req.current_revision
     req.signed_document_version_id, req.executed_on, req.effective_from, req.execution_actor_id = signed.id, executed_on, effective_from, user.id
     req.row_version += 1
     req.updated_at = clock.now()
-    record(db, user, "EXECUTION_RECORDED", contract=c, request_id=req.id, revision_id=rev.id, entity_type="request", entity_id=req.id, details={"executed_on": executed_on, "effective_from": effective_from})
+    record(
+        db,
+        user,
+        "EXECUTION_RECORDED",
+        contract=c,
+        request_id=req.id,
+        revision_id=rev.id,
+        entity_type="request",
+        entity_id=req.id,
+        details={"executed_on": executed_on, "effective_from": effective_from},
+    )
     scheduled = effective_from > clock.today()
     if not scheduled:  # on or after the effective date: apply the approved snapshot atomically
         _apply(db, user, c, req, rev, executed=True)
     db.commit()
-    return {"id": req.id, "status": req.status, "execution_status": "SCHEDULED" if scheduled else "APPLIED", "effective_from": effective_from.isoformat(),
-            "current_contract_unchanged": scheduled, "row_version": req.row_version}
+    return {
+        "id": req.id,
+        "status": req.status,
+        "execution_status": "SCHEDULED" if scheduled else "APPLIED",
+        "effective_from": effective_from.isoformat(),
+        "current_contract_unchanged": scheduled,
+        "row_version": req.row_version,
+    }
 
 
 # ------------------------------------------------------------------ reading: lists, detail, dashboard
+
 
 def record_status(c: Contract) -> str:
     if c.open_request:
@@ -585,14 +743,34 @@ def summary(db: Session, user: User, c: Contract) -> dict:
     task = None
     if req and req.status == INITIATED and req.current_revision:
         task = next((t for t in req.current_revision.tasks if can_decide(db, user, t)), None)
-    return {"id": c.id, "contract_code": c.contract_code, "supplier_id": c.supplier_id, "supplier": c.supplier.legal_name, "supplier_code": c.supplier.supplier_code,
-            "title": shown.get("title"), "description": shown.get("description") or "", "reference": shown.get("reference"), "type": shown.get("type"), "expiry_date": shown.get("expiry_date"),
-            "notice_deadline": deadline.isoformat() if deadline else None, "owner_id": c.owner_id, "owner_name": c.owner.full_name, "working_status": c.working_status,
-            "record_status": record_status(c), "request_type": req.type if req else None, "request_id": req.id if req else None, "my_task_id": task.id if task else None,
-            "indicator": _indicator(c), "allowed_actions": allowed_actions(db, user, c), "row_version": c.row_version}
+    return {
+        "id": c.id,
+        "contract_code": c.contract_code,
+        "supplier_id": c.supplier_id,
+        "supplier": c.supplier.legal_name,
+        "supplier_code": c.supplier.supplier_code,
+        "title": shown.get("title"),
+        "description": shown.get("description") or "",
+        "reference": shown.get("reference"),
+        "type": shown.get("type"),
+        "expiry_date": shown.get("expiry_date"),
+        "notice_deadline": deadline.isoformat() if deadline else None,
+        "owner_id": c.owner_id,
+        "owner_name": c.owner.full_name,
+        "working_status": c.working_status,
+        "record_status": record_status(c),
+        "request_type": req.type if req else None,
+        "request_id": req.id if req else None,
+        "my_task_id": task.id if task else None,
+        "indicator": _indicator(c),
+        "allowed_actions": allowed_actions(db, user, c),
+        "row_version": c.row_version,
+    }
 
 
-def list_contracts(db: Session, user: User, search="", working_status="", record_status_f="", request_type="", due=False, my_reviews=False, supplier_id=None, page=1, size=50) -> dict:
+def list_contracts(
+    db: Session, user: User, search="", working_status="", record_status_f="", request_type="", due=False, my_reviews=False, supplier_id=None, page=1, size=50
+) -> dict:
     if not user.can("CONTRACTS.VIEW"):
         raise Refusal(403, "FORBIDDEN", "You do not have permission to view contracts")
     stmt = select(Contract).where(access.visible_contracts_filter(user)).order_by(Contract.contract_code)
@@ -615,34 +793,76 @@ def list_contracts(db: Session, user: User, search="", working_status="", record
         if my_reviews and s["my_task_id"] is None:
             continue
         rows.append(s)
-    return {"total": len(rows), "page": page, "size": size, "items": rows[(page - 1) * size: page * size]}
+    return {"total": len(rows), "page": page, "size": size, "items": rows[(page - 1) * size : page * size]}
 
 
 def request_view(db: Session, user: User, req: ContractRequest) -> dict:
     c = req.contract
     rev = req.current_revision
-    revisions = [{"revision_no": r.revision_no, "reason": r.reason, "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None, "snapshot": r.data,
-                  "tasks": [{"id": t.id, "stage": t.stage, "status": t.status, "assignee": t.assignee.username, "assignee_name": t.assignee.full_name, "remarks": t.remarks,
-                             "decided_at": t.decided_at.isoformat() if t.decided_at else None, "can_decide": can_decide(db, user, t)} for t in r.tasks]} for r in req.revisions]
-    return {"id": req.id, "request_code": req.request_code, "contract_id": c.id, "type": req.type, "status": req.status, "row_version": req.row_version,
-            "current_revision": rev.revision_no if rev else None, "created_by": req.creator.full_name, "created_by_username": req.creator.username, "created_at": req.created_at.isoformat(),
-            "applied_at": req.applied_at.isoformat() if req.applied_at else None, "executed_on": req.executed_on.isoformat() if req.executed_on else None,
-            "effective_from": req.effective_from.isoformat() if req.effective_from else None,
-            "reason": rev.reason if rev else "", "proposal": rev.data if rev else {}, "base": c.effective, "changes": _diff(c.effective, rev.data) if rev else [], "revisions": revisions}
+    revisions = [
+        {
+            "revision_no": r.revision_no,
+            "reason": r.reason,
+            "submitted_at": r.submitted_at.isoformat() if r.submitted_at else None,
+            "snapshot": r.data,
+            "tasks": [
+                {
+                    "id": t.id,
+                    "stage": t.stage,
+                    "status": t.status,
+                    "assignee": t.assignee.username,
+                    "assignee_name": t.assignee.full_name,
+                    "remarks": t.remarks,
+                    "decided_at": t.decided_at.isoformat() if t.decided_at else None,
+                    "can_decide": can_decide(db, user, t),
+                }
+                for t in r.tasks
+            ],
+        }
+        for r in req.revisions
+    ]
+    return {
+        "id": req.id,
+        "request_code": req.request_code,
+        "contract_id": c.id,
+        "type": req.type,
+        "status": req.status,
+        "row_version": req.row_version,
+        "current_revision": rev.revision_no if rev else None,
+        "created_by": req.creator.full_name,
+        "created_by_username": req.creator.username,
+        "created_at": req.created_at.isoformat(),
+        "applied_at": req.applied_at.isoformat() if req.applied_at else None,
+        "executed_on": req.executed_on.isoformat() if req.executed_on else None,
+        "effective_from": req.effective_from.isoformat() if req.effective_from else None,
+        "reason": rev.reason if rev else "",
+        "proposal": rev.data if rev else {},
+        "base": c.effective,
+        "changes": _diff(c.effective, rev.data) if rev else [],
+        "revisions": revisions,
+    }
 
 
 def detail(db: Session, user: User, c: Contract) -> dict:
     e, req = c.effective, c.open_request
-    return {**summary(db, user, c), "effective": ({**e, "notice_deadline": c.notice_deadline.isoformat()} if e else None),
-            "pending_request": request_view(db, user, req) if req else None, "next_action": next_action(c),
-            "requests": [request_view(db, user, r) for r in reversed(c.requests) if r.status != DISCARDED]}
+    return {
+        **summary(db, user, c),
+        "effective": ({**e, "notice_deadline": c.notice_deadline.isoformat()} if e else None),
+        "pending_request": request_view(db, user, req) if req else None,
+        "next_action": next_action(c),
+        "requests": [request_view(db, user, r) for r in reversed(c.requests) if r.status != DISCARDED],
+    }
 
 
 def next_action(c: Contract) -> str:
     req = c.open_request
     if req:
-        return {DRAFT: "Draft request: complete and initiate it", INITIATED: "Awaiting review decisions", RETURNED: "Returned: correct and re-initiate",
-                AUTHORIZED: "Authorized: record signed execution"}[req.status]
+        return {
+            DRAFT: "Draft request: complete and initiate it",
+            INITIATED: "Awaiting review decisions",
+            RETURNED: "Returned: correct and re-initiate",
+            AUTHORIZED: "Authorized: record signed execution",
+        }[req.status]
     d = c.notice_deadline
     if d is None:
         return "No effective agreement yet"
@@ -652,9 +872,13 @@ def next_action(c: Contract) -> str:
 
 def contract_history(db: Session, user: User, contract_id: int) -> list[dict]:
     from .models import AuditEvent
+
     c = visible_contract(db, user, contract_id, "HISTORY")
     rows = db.scalars(select(AuditEvent).where(AuditEvent.contract_id == c.id).order_by(AuditEvent.id.desc()).limit(200))
-    return [{"action": e.action, "actor": e.actor_name, "request_id": e.request_id, "revision_id": e.revision_id, "at": e.at.isoformat(), "details": json.loads(e.details or "{}")} for e in rows]
+    return [
+        {"action": e.action, "actor": e.actor_name, "request_id": e.request_id, "revision_id": e.revision_id, "at": e.at.isoformat(), "details": json.loads(e.details or "{}")}
+        for e in rows
+    ]
 
 
 def dashboard(db: Session, user: User, window: int) -> dict:
@@ -678,6 +902,15 @@ def dashboard(db: Session, user: User, window: int) -> dict:
     pending = db.scalar(select(func.count()).select_from(ApprovalTask).where(ApprovalTask.assignee_id == user.id, ApprovalTask.status == PENDING)) or 0
     returned = [r for c in contracts for r in c.requests if r.status == RETURNED and r.created_by == user.id]
     suppliers = db.scalar(select(func.count()).select_from(Supplier).where(Supplier.working_status == "ACTIVE", access.visible_suppliers_filter(user)))
-    return {"as_of": today.isoformat(), "window_days": window, "active_suppliers": suppliers, "active_contracts": len(active), "due_renewals": due, "overdue_notices": overdue,
-            "my_pending_reviews": pending, "my_returned_requests": len(returned), "my_open_requests": sum(1 for c in contracts for r in c.requests if r.created_by == user.id and r.status in (DRAFT, INITIATED, RETURNED)),
-            "upcoming": upcoming[:10]}
+    return {
+        "as_of": today.isoformat(),
+        "window_days": window,
+        "active_suppliers": suppliers,
+        "active_contracts": len(active),
+        "due_renewals": due,
+        "overdue_notices": overdue,
+        "my_pending_reviews": pending,
+        "my_returned_requests": len(returned),
+        "my_open_requests": sum(1 for c in contracts for r in c.requests if r.created_by == user.id and r.status in (DRAFT, INITIATED, RETURNED)),
+        "upcoming": upcoming[:10],
+    }

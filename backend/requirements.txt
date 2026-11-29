@@ -3,8 +3,5 @@ uvicorn[standard]
 sqlalchemy>=2
 pg8000
 pyjwt
-
-# tests
-pytest
-httpx
+pydantic-settings
 python-multipart

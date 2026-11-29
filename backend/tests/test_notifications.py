@@ -1,11 +1,11 @@
 """Notice-aware reminders, in-app and email delivery (V4 pages 5, 11, 20-21)."""
-from datetime import date, datetime, timedelta, timezone
+
+from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select
 
 from app import notify
-from app.config import settings
 from app.db import SessionLocal
 from app.models import Contract, Notification, NotificationDelivery, User
 from tests.conftest import deliver, scan
@@ -20,6 +20,7 @@ def codes(items):
 
 
 # seeded notice deadlines on 2026-11-28: CTR-001 +3 days, CTR-002 +17, CTR-003 -10 (overdue), CTR-004 +140, CTR-005 +90
+
 
 def test_scan_sends_the_most_urgent_threshold_reached(api):
     scan()
@@ -86,7 +87,9 @@ def test_a_submitted_request_stops_initiation_reminders_but_warns_reviewers(api)
 def test_an_authorized_request_waits_for_execution_without_reminders(api):
     api.authorize(api.submit("CTR-001"))
     scan()
-    assert not any(n["contract_code"] == "CTR-001" and n["type"] in ("RENEWAL_REMINDER", "REVIEW_DEADLINE_RISK") for u in ("procurement01", "finance01", "legal01") for n in notes(api, u))
+    assert not any(
+        n["contract_code"] == "CTR-001" and n["type"] in ("RENEWAL_REMINDER", "REVIEW_DEADLINE_RISK") for u in ("procurement01", "finance01", "legal01") for n in notes(api, u)
+    )
 
 
 def test_a_new_cycle_after_execution_gets_its_own_reminders(api):
@@ -94,7 +97,14 @@ def test_a_new_cycle_after_execution_gets_its_own_reminders(api):
     before = notify_count("CTR-001", api)
     req = api.authorize(api.submit("CTR-001"))
     sv = api.upload("CTR-001", user="contracts01", name="s.pdf", doc_type="SIGNED").json()["version_id"]
-    assert api.post(f"/contract-requests/{req['id']}/execution", "contracts01", json={"expected_row_version": req["row_version"], "signed_document_version_id": sv, "executed_on": "2026-11-28", "effective_from": "2026-11-28"}).status_code == 200
+    assert (
+        api.post(
+            f"/contract-requests/{req['id']}/execution",
+            "contracts01",
+            json={"expected_row_version": req["row_version"], "signed_document_version_id": sv, "executed_on": "2026-11-28", "effective_from": "2026-11-28"},
+        ).status_code
+        == 200
+    )
     scan(date(2027, 11, 25))  # the next cycle's notice deadline (2027-12-02) is 7 days away
     assert notify_count("CTR-001", api) > before
 
@@ -105,6 +115,7 @@ def notify_count(code, api):
 
 
 # ---------------------------------------------------------------- email delivery
+
 
 def test_email_rows_are_queued_with_a_stable_message_id_and_sent(api):
     scan()
@@ -128,7 +139,7 @@ def test_smtp_failure_retries_with_backoff_then_fails_and_in_app_stays(api):
     def down(*a):
         raise SmtpUnavailable("connection refused")
 
-    now = datetime(2026, 11, 28, 4, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 11, 28, 4, 0, tzinfo=UTC)
     first = deliver(down, now)
     assert first["retry"] == first["claimed"] > 0 and first["failed"] == 0
     assert deliver(down, now + timedelta(seconds=30))["claimed"] == 0  # not due yet: the first backoff is a minute
@@ -146,6 +157,7 @@ def test_smtp_failure_does_not_undo_a_decision(api):
     fin = api.task(req, "FINANCE")
     assert api.decide(fin["id"], fin["assignee"]).status_code == 200
     from app.notify import SmtpUnavailable
+
     deliver(lambda *a: (_ for _ in ()).throw(SmtpUnavailable("down")))
     assert api.request(req["id"])["revisions"][-1]["tasks"][0]["status"] == "APPROVED"
 
@@ -157,7 +169,7 @@ def test_failed_delivery_can_be_retried_by_an_admin_only(api):
     def down(*a):
         raise SmtpUnavailable("x")
 
-    base = datetime(2026, 11, 28, tzinfo=timezone.utc)
+    base = datetime(2026, 11, 28, tzinfo=UTC)
     for m in (0, 2, 10, 60):
         deliver(down, base + timedelta(minutes=m))
     failed = api.get("/notification-deliveries?status=FAILED", "admin.maker").json()["items"]
@@ -186,6 +198,7 @@ def test_delivery_rechecks_access_before_sending(api):
 
 
 # ---------------------------------------------------------------- reading and privacy
+
 
 def test_unread_count_read_and_read_all(api):
     scan()
@@ -229,11 +242,22 @@ def test_filters_by_type_and_search(api):
 
 # ---------------------------------------------------------------- settings
 
+
 def valid(api, **over):
     cur = api.get("/settings/notifications", "admin.maker").json()
-    body = {"expected_row_version": cur["row_version"], "enabled": True, "channels": {"in_app": True, "email": True}, "reminder_days": [60, 30, 7, 0], "time": "09:00",
-            "timezone": "Asia/Kolkata", "owner_enabled": True, "procurement_enabled": True, "escalation_enabled": True, "escalation_frequency": "DAILY",
-            "escalation_user_id": cur["escalation_user_id"]}
+    body = {
+        "expected_row_version": cur["row_version"],
+        "enabled": True,
+        "channels": {"in_app": True, "email": True},
+        "reminder_days": [60, 30, 7, 0],
+        "time": "09:00",
+        "timezone": "Asia/Kolkata",
+        "owner_enabled": True,
+        "procurement_enabled": True,
+        "escalation_enabled": True,
+        "escalation_frequency": "DAILY",
+        "escalation_user_id": cur["escalation_user_id"],
+    }
     return {**body, **over}
 
 
@@ -243,8 +267,22 @@ def test_default_settings_match_the_design(api):
     assert s["escalation_frequency"] == "DAILY" and s["retries"] == 3
 
 
-@pytest.mark.parametrize("over", [{"reminder_days": [30, 30]}, {"reminder_days": [-1]}, {"reminder_days": []}, {"reminder_days": [400]}, {"reminder_days": ["x"]}, {"time": "9am"}, {"time": "25:00"},
-                                  {"timezone": "Mars/Base"}, {"channels": {"in_app": False, "email": False}}, {"escalation_frequency": "HOURLY"}, {"escalation_user_id": 99999}])
+@pytest.mark.parametrize(
+    "over",
+    [
+        {"reminder_days": [30, 30]},
+        {"reminder_days": [-1]},
+        {"reminder_days": []},
+        {"reminder_days": [400]},
+        {"reminder_days": ["x"]},
+        {"time": "9am"},
+        {"time": "25:00"},
+        {"timezone": "Mars/Base"},
+        {"channels": {"in_app": False, "email": False}},
+        {"escalation_frequency": "HOURLY"},
+        {"escalation_user_id": 99999},
+    ],
+)
 def test_invalid_settings_are_rejected(api, over):
     assert api.put("/settings/notifications", "admin.maker", json=valid(api, **over)).status_code == 422
 

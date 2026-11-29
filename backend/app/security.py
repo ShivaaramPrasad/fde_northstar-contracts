@@ -44,7 +44,7 @@ def current_user(creds: HTTPAuthorizationCredentials | None = Depends(_bearer), 
         claims = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=["HS256"])
         user = db.get(User, int(claims["sub"]))
     except (jwt.PyJWTError, KeyError, ValueError):
-        raise Refusal(401, "UNAUTHENTICATED", "Session expired or invalid")
+        raise Refusal(401, "UNAUTHENTICATED", "Session expired or invalid") from None
     if user is None or not user.active:
         raise Refusal(401, "UNAUTHENTICATED", "Session expired or invalid")
     return user

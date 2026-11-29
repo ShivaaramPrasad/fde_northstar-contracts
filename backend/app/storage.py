@@ -1,4 +1,5 @@
 """Private document storage: files live under opaque keys on disk and are only reachable through the API (no public path)."""
+
 import hashlib
 import os
 import uuid
@@ -42,4 +43,4 @@ def read(key: str) -> bytes:
         with open(os.path.join(settings.storage_dir, key), "rb") as f:
             return f.read()
     except FileNotFoundError:
-        raise Refusal(404, "NOT_FOUND", "File not found")
+        raise Refusal(404, "NOT_FOUND", "File not found") from None

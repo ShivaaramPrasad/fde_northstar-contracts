@@ -1,4 +1,5 @@
 """Users, roles, permissions, general settings and the audit history. With administrative maker-checker (P1) off, a delegated admin writes directly and every change is audited."""
+
 import json
 import re
 
@@ -12,8 +13,18 @@ from .security import hash_password
 
 SCOPES = (ALL_RECORDS, OWN_RECORDS, OWN_ASSIGNED)
 STAGES = (None, "FINANCE", "LEGAL", "FINAL")
-MODULES = {"supplier": "Suppliers", "contract": "Contracts", "request": "Contracts", "task": "Contracts", "document": "Contracts", "user": "Users", "role": "Roles",
-           "settings": "Settings", "delivery": "Audit History", "": "Access"}
+MODULES = {
+    "supplier": "Suppliers",
+    "contract": "Contracts",
+    "request": "Contracts",
+    "task": "Contracts",
+    "document": "Contracts",
+    "user": "Users",
+    "role": "Roles",
+    "settings": "Settings",
+    "delivery": "Audit History",
+    "": "Access",
+}
 
 
 def _need(db: Session, user: User, code: str, what: str) -> None:
@@ -28,14 +39,27 @@ def _stale(row, expected) -> None:
 
 # ------------------------------------------------------------------ permissions and roles
 
+
 def permission_catalog(db: Session, user: User) -> list[dict]:
     _need(db, user, "ROLES.VIEW", "view permissions")
-    return [{"id": p.id, "module_code": p.module_code, "action_code": p.action_code, "code": p.code, "description": p.description} for p in db.scalars(select(Permission).order_by(Permission.module_code, Permission.action_code))]
+    return [
+        {"id": p.id, "module_code": p.module_code, "action_code": p.action_code, "code": p.code, "description": p.description}
+        for p in db.scalars(select(Permission).order_by(Permission.module_code, Permission.action_code))
+    ]
 
 
 def role_view(r: Role, users: int = 0, with_permissions: bool = False) -> dict:
-    out = {"id": r.id, "role_name": r.role_name, "description": r.description, "access_scope": r.access_scope, "review_stage": r.review_stage, "working_status": r.working_status,
-           "record_status": r.record_status, "users": users, "row_version": r.row_version}
+    out = {
+        "id": r.id,
+        "role_name": r.role_name,
+        "description": r.description,
+        "access_scope": r.access_scope,
+        "review_stage": r.review_stage,
+        "working_status": r.working_status,
+        "record_status": r.record_status,
+        "users": users,
+        "row_version": r.row_version,
+    }
     if with_permissions:
         out["permissions"] = sorted(r.permission_codes)
     return out
@@ -87,7 +111,9 @@ def create_role(db: Session, user: User, data: dict) -> Role:
     db.add(r)
     db.flush()
     _set_permissions(db, r, data.get("permissions") or [])
-    record(db, user, "ROLE_CREATED", entity_type="role", entity_id=r.id, new={"role_name": r.role_name, "scope": r.access_scope, "permissions": sorted(data.get("permissions") or [])})
+    record(
+        db, user, "ROLE_CREATED", entity_type="role", entity_id=r.id, new={"role_name": r.role_name, "scope": r.access_scope, "permissions": sorted(data.get("permissions") or [])}
+    )
     db.commit()
     return r
 
@@ -108,17 +134,40 @@ def update_role(db: Session, user: User, role_id: int, data: dict) -> Role:
         _set_permissions(db, r, data["permissions"])
     r.row_version += 1
     db.flush()
-    record(db, user, "ROLE_MODIFIED", entity_type="role", entity_id=r.id, old=before, new={"scope": r.access_scope, "permissions": sorted(r.permission_codes), "working_status": r.working_status})
+    record(
+        db,
+        user,
+        "ROLE_MODIFIED",
+        entity_type="role",
+        entity_id=r.id,
+        old=before,
+        new={"scope": r.access_scope, "permissions": sorted(r.permission_codes), "working_status": r.working_status},
+    )
     db.commit()
     return r
 
 
 # ------------------------------------------------------------------ users
 
+
 def user_view(u: User, with_permissions: bool = False) -> dict:
-    out = {"id": u.id, "username": u.username, "full_name": u.full_name, "email": u.email, "mobile": u.mobile, "employee_id": u.employee_id, "department": u.department,
-           "role_id": u.role_id, "role": u.role.role_name, "access_scope": u.role.access_scope, "working_status": u.working_status, "record_status": u.record_status,
-           "force_change": u.force_change, "credential_setup": "DONE" if u.password_hash else "PENDING", "row_version": u.row_version}
+    out = {
+        "id": u.id,
+        "username": u.username,
+        "full_name": u.full_name,
+        "email": u.email,
+        "mobile": u.mobile,
+        "employee_id": u.employee_id,
+        "department": u.department,
+        "role_id": u.role_id,
+        "role": u.role.role_name,
+        "access_scope": u.role.access_scope,
+        "working_status": u.working_status,
+        "record_status": u.record_status,
+        "force_change": u.force_change,
+        "credential_setup": "DONE" if u.password_hash else "PENDING",
+        "row_version": u.row_version,
+    }
     if with_permissions:
         out["permissions"] = sorted(u.permissions)
     return out
@@ -128,7 +177,14 @@ def list_users(db: Session, user: User, search: str = "", working_status: str = 
     _need(db, user, "USERS.VIEW", "view users")
     out = []
     for u in db.scalars(select(User).order_by(User.username)):
-        if search and search.lower() not in f"{u.username} {u.full_name} {u.email}".lower() or working_status and u.working_status != working_status or record_status and u.record_status != record_status:
+        if (
+            search
+            and search.lower() not in f"{u.username} {u.full_name} {u.email}".lower()
+            or working_status
+            and u.working_status != working_status
+            or record_status
+            and u.record_status != record_status
+        ):
             continue
         out.append(user_view(u))
     return out
@@ -173,7 +229,9 @@ def create_user(db: Session, user: User, data: dict) -> User:
     pw = data.get("temporary_password")
     if pw is not None and (not isinstance(pw, str) or len(pw) < 10):
         raise Refusal(422, "VALIDATION_ERROR", "A temporary password needs at least 10 characters")
-    u = User(**f, password_hash=hash_password(pw) if pw else None, force_change=bool(data.get("force_password_change", True)), working_status="INACTIVE", record_status="AUTHORIZED")
+    u = User(
+        **f, password_hash=hash_password(pw) if pw else None, force_change=bool(data.get("force_password_change", True)), working_status="INACTIVE", record_status="AUTHORIZED"
+    )
     db.add(u)
     db.flush()
     record(db, user, "USER_CREATED", entity_type="user", entity_id=u.id, new={**f, "credential_setup": "DONE" if pw else "PENDING"})  # the secret never reaches the audit trail
@@ -218,8 +276,18 @@ def set_user_status(db: Session, user: User, user_id: int, active: bool) -> User
 
 # ------------------------------------------------------------------ general settings (allowlisted)
 
-DEFAULTS = {"alert_window_days": 30, "business_timezone": "Asia/Kolkata", "default_renewal_type": "MANUAL", "allowed_file_types": ["PDF", "DOCX"], "max_file_size_mb": 10,
-            "session_timeout_minutes": 30, "admin_maker_checker": "P1 (off)", "self_approval": "Always denied", "approval_routing": "Finance + Legal then final", "auto_renew_execution": "Disabled"}
+DEFAULTS = {
+    "alert_window_days": 30,
+    "business_timezone": "Asia/Kolkata",
+    "default_renewal_type": "MANUAL",
+    "allowed_file_types": ["PDF", "DOCX"],
+    "max_file_size_mb": 10,
+    "session_timeout_minutes": 30,
+    "admin_maker_checker": "P1 (off)",
+    "self_approval": "Always denied",
+    "approval_routing": "Finance + Legal then final",
+    "auto_renew_execution": "Disabled",
+}
 EDITABLE = {"alert_window_days", "default_renewal_type"}
 
 
@@ -253,9 +321,21 @@ def put_settings(db: Session, user: User, data: dict) -> dict:
 
 # ------------------------------------------------------------------ audit history
 
+
 def audit_view(e: AuditEvent, ref: str | None, with_values: bool = True) -> dict:
-    out = {"id": e.id, "at": e.at.isoformat(), "actor": e.actor_name, "module": MODULES.get(e.entity_type, "Access"), "entity_type": e.entity_type, "entity_id": e.entity_id,
-           "contract": ref, "request_id": e.request_id, "action": e.action, "correlation_id": e.correlation_id, "details": json.loads(e.details or "{}")}
+    out = {
+        "id": e.id,
+        "at": e.at.isoformat(),
+        "actor": e.actor_name,
+        "module": MODULES.get(e.entity_type, "Access"),
+        "entity_type": e.entity_type,
+        "entity_id": e.entity_id,
+        "contract": ref,
+        "request_id": e.request_id,
+        "action": e.action,
+        "correlation_id": e.correlation_id,
+        "details": json.loads(e.details or "{}"),
+    }
     if with_values:
         out["old_value"] = json.loads(e.old_value) if e.old_value else None
         out["new_value"] = json.loads(e.new_value) if e.new_value else None

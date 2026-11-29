@@ -9,7 +9,6 @@ os.environ["NORTHSTAR_SEED_WORKFLOW"] = "false"
 os.environ["NORTHSTAR_EMBED_WORKER"] = "false"
 os.environ["NORTHSTAR_STORAGE_DIR"] = tempfile.mkdtemp(prefix="northstar-test-")
 
-import json  # noqa: E402
 from datetime import date, timedelta  # noqa: E402
 
 import pytest  # noqa: E402
@@ -136,12 +135,14 @@ class Api:
 
 def scan(on: date | None = None) -> dict:
     from app import notify
+
     with SessionLocal() as db:
         return notify.scan(db, on)
 
 
 def deliver(sender, now=None) -> dict:
     from app import notify
+
     with SessionLocal() as db:
         return notify.deliver_due(db, sender, now)
 
@@ -168,11 +169,21 @@ def add_user():
             db.add(role)
             db.flush()
             from sqlalchemy import select
+
             for code in perms:
                 m, a = code.split(".")
                 p = db.scalar(select(Permission).where(Permission.module_code == m, Permission.action_code == a))
                 db.add(RolePermission(role_id=role.id, permission_id=p.id, granted_at=app_now()))
-            db.add(User(username=username, full_name=username.title(), email=f"{username}@northstar.example", role_id=role.id, password_hash=hash_password(PASSWORD), working_status="ACTIVE"))
+            db.add(
+                User(
+                    username=username,
+                    full_name=username.title(),
+                    email=f"{username}@northstar.example",
+                    role_id=role.id,
+                    password_hash=hash_password(PASSWORD),
+                    working_status="ACTIVE",
+                )
+            )
             db.commit()
 
     return _add
@@ -180,4 +191,5 @@ def add_user():
 
 def app_now():
     from app import clock
+
     return clock.now()

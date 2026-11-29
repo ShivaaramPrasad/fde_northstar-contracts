@@ -534,3 +534,100 @@ a {
 .ant-form .ant-form-item-label > label { height: auto; margin-bottom: 4px; }
 .ant-form h6 { margin: 8px 0 14px; }
 @media (max-width: 768px) { .ant-form .row > [class*="col-"] { grid-column: span 12; } }
+
+/* ======================================================================
+   UX pass: accessibility, contrast, responsive behaviour, data tables
+   ====================================================================== */
+:root { --focus: #0b4f94; --muted: #556070; }
+
+/* visible keyboard focus on everything interactive (2px ring + offset) */
+a:focus-visible,
+button:focus-visible,
+[role="button"]:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible,
+.ant-btn:focus-visible,
+.ant-menu-item:focus-visible,
+.ant-tabs-tab:focus-visible,
+.ant-checkbox-input:focus-visible + .ant-checkbox-inner,
+.ant-radio-input:focus-visible + .ant-radio-inner {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+main:focus { outline: none; }
+
+/* skip link */
+.skip-link {
+  position: fixed; left: 12px; top: -48px; z-index: 1000; background: #fff; color: var(--focus);
+  padding: 10px 16px; border-radius: 8px; border: 2px solid var(--focus); font-weight: 500; transition: top 0.15s;
+}
+.skip-link:focus { top: 12px; }
+
+/* collapse control is now a real button */
+.collapse-btn { background: none; border: 0; padding: 8px; min-width: 36px; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; }
+.collapse-btn:hover { background: #f2f4f7; }
+.bell-btn { min-width: 36px; min-height: 36px; justify-content: center; border-radius: 6px; }
+.bell-btn:hover { background: #f2f4f7; }
+
+/* text contrast (WCAG AA 4.5:1): muted text and status pills */
+.text-muted { color: var(--muted) !important; }
+.pill-green { color: #067647; }
+.pill-amber { color: #b54708; }
+.pill-red { color: #c0261b; }
+.pill-purple { color: #5925dc; }
+.pill-grey { color: #475467; }
+.pill { font-weight: 500; }
+.ant-form-item-extra { color: var(--muted); }
+::placeholder { color: #667085 !important; opacity: 1; }
+
+/* readable numbers: dates, money and counts line up in tables */
+.ant-table, .info-value, .pill, .ant-statistic, .stat-value { font-variant-numeric: tabular-nums; }
+body { line-height: 1.5; -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; }
+td, th, .info-value { overflow-wrap: anywhere; }
+
+/* tables: scroll sideways instead of squashing; header stays readable; comfortable hit area for row links */
+.ant-table-wrapper { max-width: 100%; }
+.ant-table-content { overflow-x: auto; }
+.ant-table-thead > tr > th { white-space: nowrap; font-weight: 600; }
+.ant-table-tbody > tr > td a { display: inline-block; padding: 2px 2px; min-height: 24px; }
+.ant-table-tbody > tr:hover > td { background: #f5f8ff !important; }
+.ant-empty-description { color: var(--muted); }
+
+/* buttons: immediate press feedback, no 300ms tap delay */
+button, a, .ant-btn, [role="button"] { touch-action: manipulation; }
+.ant-btn:active { transform: translateY(1px); }
+.ant-btn { transition: background-color 0.15s, border-color 0.15s, color 0.15s, transform 0.08s; }
+.ant-btn[disabled] { cursor: not-allowed; }
+
+/* forms: 16px inputs on phones (prevents iOS zoom), clearer error text */
+.ant-form-item-explain-error { font-size: 13px; }
+@media (max-width: 768px) { .ant-input, .ant-input-affix-wrapper, .ant-select-selector, .ant-input-number-input { font-size: 16px !important; } }
+
+/* small screens: sidebar stays collapsed, banner and content tighten, nothing overflows */
+@media (max-width: 1023px) {
+  .render-inner { padding: 16px; }
+  .user-chip > div:last-child { display: none; }
+}
+@media (max-width: 640px) {
+  .top-banner { padding: 0 12px; }
+  .crumbs { display: none; }
+  .render-inner { padding: 12px; }
+  .customer-details .ant-card-body { padding: 16px; }
+  .ant-tabs-nav { margin-bottom: 12px; }
+  .search-section .ant-space { width: 100%; }
+}
+html, body { overflow-x: hidden; }
+
+/* respect "reduce motion" */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+/* page headers and filter rows stack instead of cramping on phones */
+.customer-details .ant-card-body > .d-flex { flex-wrap: wrap; gap: 12px; }
+.access-label { white-space: nowrap; }
+@media (max-width: 640px) {
+  .customer-details .ant-card-body > .d-flex > div:first-child { flex: 1 1 100%; }
+  .search-section .ant-space-item { flex: 1 1 100%; }
+  .search-section .ant-select, .search-section .ant-input, .search-section .ant-picker { width: 100% !important; }
+}

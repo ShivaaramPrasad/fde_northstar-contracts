@@ -1,8 +1,17 @@
 """Supplier master: register, maintain, never duplicate (V4 pages 14, 24-26)."""
+
 import pytest
 
-NEW = {"legal_name": "Zenith Cloud Pvt. Ltd.", "category": "IT Services", "country": "IN", "registration_id": "REG-20001", "contact_name": "Ravi", "email": "ravi@zenith.example",
-       "phone": "+91 90000 00001", "address": "1 Test Road"}
+NEW = {
+    "legal_name": "Zenith Cloud Pvt. Ltd.",
+    "category": "IT Services",
+    "country": "IN",
+    "registration_id": "REG-20001",
+    "contact_name": "Ravi",
+    "email": "ravi@zenith.example",
+    "phone": "+91 90000 00001",
+    "address": "1 Test Road",
+}
 
 
 def create(api, user="procurement01", **over):
@@ -45,11 +54,22 @@ def test_similar_name_warns_and_needs_acknowledgement(api):
 def test_live_duplicate_check(api):
     r = api.post("/suppliers/check", "procurement01", json={"legal_name": "APEX IT SERVICES", "country": "IN", "registration_id": "REG-77777"}).json()
     assert r["duplicates"][0]["legal_name"] == "Apex IT Services Pvt. Ltd." and "same legal name" in r["duplicates"][0]["reasons"]
-    assert api.post("/suppliers/check", "procurement01", json={"legal_name": "Completely New Name", "country": "IN", "registration_id": "REG-1"}).json() == {"duplicates": [], "similar": []}
+    assert api.post("/suppliers/check", "procurement01", json={"legal_name": "Completely New Name", "country": "IN", "registration_id": "REG-1"}).json() == {
+        "duplicates": [],
+        "similar": [],
+    }
 
 
-@pytest.mark.parametrize("over,expect", [({"legal_name": ""}, "Required"), ({"email": "nope"}, "Email"), ({"country": "India"}, "2-letter"), ({"registration_id": "---"}, "Registration"),
-                                        ({"address": ""}, "Required")])
+@pytest.mark.parametrize(
+    "over,expect",
+    [
+        ({"legal_name": ""}, "Required"),
+        ({"email": "nope"}, "Email"),
+        ({"country": "India"}, "2-letter"),
+        ({"registration_id": "---"}, "Registration"),
+        ({"address": ""}, "Required"),
+    ],
+)
 def test_required_fields_are_validated(api, over, expect):
     r = create(api, **over)
     assert r.status_code == 422 and expect in r.json()["detail"]["message"]

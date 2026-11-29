@@ -2,11 +2,12 @@
 The notification worker: one process that (1) runs the daily scan at the configured business time, catching up after a missed run,
 and (2) delivers queued emails with retry. Run it next to the API:  python -m app.worker
 """
+
 import logging
 import time
 
-from .db import Base, SessionLocal, engine
 from . import notify
+from .db import Base, SessionLocal, engine
 
 log = logging.getLogger("northstar.worker")
 

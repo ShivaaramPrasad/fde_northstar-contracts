@@ -1,20 +1,26 @@
 """Contract requests, documents, review tasks and execution (design pages 3-4, 8-10, 15-17, and the 'mandatory verification' list)."""
+
 import pytest
 
 from app import notify
 from app.db import SessionLocal
-from app.models import ApprovalTask, Contract, User
-from tests.conftest import PDF, TODAY
-
+from app.models import ApprovalTask
+from tests.conftest import PDF
 
 # ---------------------------------------------------------------- documents
+
 
 def test_document_validation_and_immutable_versions(api):
     assert api.upload("CTR-004", name="bad.exe", content=b"MZ").status_code == 422
     assert api.upload("CTR-004", name="fake.pdf", content=b"not a pdf").status_code == 422
     assert api.upload("CTR-004", name="empty.pdf", content=b"").status_code == 422
     v1 = api.upload("CTR-004", name="a.pdf").json()
-    r = api.post(f"/contracts/{api.cid('CTR-004')}/documents", "procurement01", files={"file": ("a2.pdf", PDF + b"x", "application/pdf")}, data={"document_type": "AGREEMENT", "document_id": v1["document_id"]})
+    r = api.post(
+        f"/contracts/{api.cid('CTR-004')}/documents",
+        "procurement01",
+        files={"file": ("a2.pdf", PDF + b"x", "application/pdf")},
+        data={"document_type": "AGREEMENT", "document_id": v1["document_id"]},
+    )
     v2 = r.json()
     assert v2["document_id"] == v1["document_id"] and v2["version_no"] == 2 and v2["sha256"] != v1["sha256"]  # new version, old one kept
     docs = api.get(f"/contracts/{api.cid('CTR-004')}/documents", "procurement01").json()["items"]
@@ -32,10 +38,22 @@ def test_download_is_private_and_permissioned(api):
 
 # ---------------------------------------------------------------- creating contracts and requests
 
+
 def test_new_contract_is_a_draft_shell_not_effective(api):
     sup = api.get("/suppliers?search=Brightpath", "procurement02").json()["items"][0]
-    body = {"supplier_id": sup["id"], "title": "Training", "type": "MSA", "reference": "TRN-1", "owner_id": api.uid("procurement02"), "start_date": "2027-01-01",
-            "expiry_date": "2027-12-31", "value": "100000", "currency": "INR", "renewal_type": "MANUAL", "notice_days": 30}
+    body = {
+        "supplier_id": sup["id"],
+        "title": "Training",
+        "type": "MSA",
+        "reference": "TRN-1",
+        "owner_id": api.uid("procurement02"),
+        "start_date": "2027-01-01",
+        "expiry_date": "2027-12-31",
+        "value": "100000",
+        "currency": "INR",
+        "renewal_type": "MANUAL",
+        "notice_days": 30,
+    }
     r = api.post("/contracts", "procurement02", json=body)
     assert r.status_code == 201, r.text
     c = r.json()
@@ -44,12 +62,32 @@ def test_new_contract_is_a_draft_shell_not_effective(api):
     assert detail["effective"] is None and detail["pending_request"]["proposal"]["reference"] == "TRN-1"  # the proposal never shows as effective terms
 
 
-@pytest.mark.parametrize("over,expect", [({"expiry_date": "2026-12-31", "start_date": "2027-01-01"}, "after the start"), ({"value": "-5"}, "negative"),
-                                        ({"notice_days": "abc"}, "whole number"), ({"currency": "RUPEE"}, "3-letter"), ({"title": ""}, "Required")])
+@pytest.mark.parametrize(
+    "over,expect",
+    [
+        ({"expiry_date": "2026-12-31", "start_date": "2027-01-01"}, "after the start"),
+        ({"value": "-5"}, "negative"),
+        ({"notice_days": "abc"}, "whole number"),
+        ({"currency": "RUPEE"}, "3-letter"),
+        ({"title": ""}, "Required"),
+    ],
+)
 def test_contract_terms_are_validated(api, over, expect):
     sup = api.get("/suppliers?search=Brightpath", "procurement02").json()["items"][0]
-    body = {"supplier_id": sup["id"], "title": "T", "type": "MSA", "reference": "R", "owner_id": api.uid("procurement02"), "start_date": "2027-01-01", "expiry_date": "2027-12-31",
-            "value": "10", "currency": "INR", "renewal_type": "MANUAL", "notice_days": 30, **over}
+    body = {
+        "supplier_id": sup["id"],
+        "title": "T",
+        "type": "MSA",
+        "reference": "R",
+        "owner_id": api.uid("procurement02"),
+        "start_date": "2027-01-01",
+        "expiry_date": "2027-12-31",
+        "value": "10",
+        "currency": "INR",
+        "renewal_type": "MANUAL",
+        "notice_days": 30,
+        **over,
+    }
     r = api.post("/contracts", "procurement02", json=body)
     assert r.status_code == 422 and expect in r.json()["detail"]["message"]
 
@@ -57,8 +95,19 @@ def test_contract_terms_are_validated(api, over, expect):
 def test_new_contract_needs_an_active_supplier(api):
     sup = api.get("/suppliers?search=Brightpath", "procurement02").json()["items"][0]
     assert api.post(f"/suppliers/{sup['id']}/deactivate", "procurement02", json={"expected_row_version": sup["row_version"]}).status_code == 200
-    body = {"supplier_id": sup["id"], "title": "T", "type": "MSA", "reference": "R", "owner_id": api.uid("procurement02"), "start_date": "2027-01-01", "expiry_date": "2027-12-31",
-            "value": "10", "currency": "INR", "renewal_type": "MANUAL", "notice_days": 30}
+    body = {
+        "supplier_id": sup["id"],
+        "title": "T",
+        "type": "MSA",
+        "reference": "R",
+        "owner_id": api.uid("procurement02"),
+        "start_date": "2027-01-01",
+        "expiry_date": "2027-12-31",
+        "value": "10",
+        "currency": "INR",
+        "renewal_type": "MANUAL",
+        "notice_days": 30,
+    }
     assert api.post("/contracts", "procurement02", json=body).status_code == 422
 
 
@@ -69,9 +118,21 @@ def test_only_one_open_request_per_contract(api):
     assert second.status_code == 409 and second.json()["detail"]["code"] == "DUPLICATE_OPEN_REQUEST"
     # the database enforces it too: a second open row cannot be inserted behind the service's back
     from sqlalchemy.exc import IntegrityError
+
     from app.models import ContractRequest
+
     with SessionLocal() as db:
-        db.add(ContractRequest(request_code="REQ-X", contract_id=api.cid("CTR-004"), type="CHANGE", status="DRAFT", created_by=api.uid("procurement01"), created_at=notify.clock.now(), updated_at=notify.clock.now()))
+        db.add(
+            ContractRequest(
+                request_code="REQ-X",
+                contract_id=api.cid("CTR-004"),
+                type="CHANGE",
+                status="DRAFT",
+                created_by=api.uid("procurement01"),
+                created_at=notify.clock.now(),
+                updated_at=notify.clock.now(),
+            )
+        )
         with pytest.raises(IntegrityError):
             db.commit()
 
@@ -103,6 +164,7 @@ def test_initiate_needs_a_document_and_maker_permission(api):
 
 
 # ---------------------------------------------------------------- review routing
+
 
 def test_initiate_freezes_revision_and_routes_parallel_reviews(api):
     req = api.submit("CTR-004")
@@ -152,7 +214,12 @@ def test_reviewer_not_assigned_cannot_decide(api):
 
 def test_no_self_approval_by_maker_or_uploader(api, add_user):
     # a person who can both make requests and review Finance steps
-    add_user("dual01", "Maker Reviewer", ["CONTRACTS.VIEW", "CONTRACTS.CREATE", "CONTRACTS.MODIFY", "CONTRACTS.RENEW", "CONTRACTS.INITIATE", "CONTRACTS.AUTHORIZE", "CONTRACTS.DOWNLOAD"], stage="FINANCE")
+    add_user(
+        "dual01",
+        "Maker Reviewer",
+        ["CONTRACTS.VIEW", "CONTRACTS.CREATE", "CONTRACTS.MODIFY", "CONTRACTS.RENEW", "CONTRACTS.INITIATE", "CONTRACTS.AUTHORIZE", "CONTRACTS.DOWNLOAD"],
+        stage="FINANCE",
+    )
     req = api.submit("CTR-004", user="dual01")
     fin = api.task(req, "FINANCE")
     assert fin["assignee"] != "dual01"  # routing already excludes the maker
@@ -245,6 +312,7 @@ def test_decision_is_atomic_when_a_later_step_fails(api, monkeypatch):
 
     def boom(*a, **k):
         raise RuntimeError("queue unavailable")
+
     monkeypatch.setattr(notify, "workflow_notice", boom)
     with pytest.raises(RuntimeError):
         api.decide(leg["id"], leg["assignee"])  # approving Legal would create the FINAL task and notify: all of it must roll back
@@ -254,6 +322,7 @@ def test_decision_is_atomic_when_a_later_step_fails(api, monkeypatch):
 
 
 # ---------------------------------------------------------------- restricted reads
+
 
 def test_users_outside_scope_cannot_read_or_search_a_contract(api):
     cid = api.cid("CTR-004")
@@ -291,6 +360,7 @@ def test_my_reviews_filter_shows_only_assigned_work(api):
 
 # ---------------------------------------------------------------- execution and the metadata-only change
 
+
 def _signed(api, code="CTR-004"):
     return api.upload(code, user="contracts01", name="signed.pdf", doc_type="SIGNED").json()["version_id"]
 
@@ -299,7 +369,9 @@ def test_execution_is_a_separate_gate_with_signed_evidence(api):
     req = api.authorize(api.submit("CTR-004"))
     old = api.contract("CTR-004")["effective"]
     body = {"expected_row_version": req["row_version"], "executed_on": "2026-11-20", "effective_from": "2027-06-01"}
-    assert api.post(f"/contract-requests/{req['id']}/execution", "procurement01", json={**body, "signed_document_version_id": _signed(api)}).status_code == 403  # the maker cannot execute
+    assert (
+        api.post(f"/contract-requests/{req['id']}/execution", "procurement01", json={**body, "signed_document_version_id": _signed(api)}).status_code == 403
+    )  # the maker cannot execute
     assert api.post(f"/contract-requests/{req['id']}/execution", "contracts01", json={**body, "signed_document_version_id": 999999}).status_code == 422
     plain = api.upload("CTR-004", name="draft.pdf").json()["version_id"]
     assert api.post(f"/contract-requests/{req['id']}/execution", "contracts01", json={**body, "signed_document_version_id": plain}).status_code == 422  # must be a SIGNED document
@@ -328,8 +400,19 @@ def test_execution_applies_the_approved_snapshot_and_keeps_history(api):
 
 def test_a_new_contract_activates_only_after_execution(api):
     sup = api.get("/suppliers?search=Brightpath", "procurement02").json()["items"][0]
-    body = {"supplier_id": sup["id"], "title": "Training", "type": "MSA", "reference": "TRN-1", "owner_id": api.uid("procurement02"), "start_date": "2026-11-01",
-            "expiry_date": "2027-10-31", "value": "100000", "currency": "INR", "renewal_type": "MANUAL", "notice_days": 30}
+    body = {
+        "supplier_id": sup["id"],
+        "title": "Training",
+        "type": "MSA",
+        "reference": "TRN-1",
+        "owner_id": api.uid("procurement02"),
+        "start_date": "2026-11-01",
+        "expiry_date": "2027-10-31",
+        "value": "100000",
+        "currency": "INR",
+        "renewal_type": "MANUAL",
+        "notice_days": 30,
+    }
     c = api.post("/contracts", "procurement02", json=body).json()
     code = c["contract_code"]
     api._ids[code] = c["id"]
@@ -342,7 +425,11 @@ def test_a_new_contract_activates_only_after_execution(api):
     done = api.authorize(api.request(req["id"], "procurement02"))
     assert api.contract(code)["working_status"] == "PENDING_ACTIVATION"  # approved, not signed
     sv = api.upload(code, user="contracts01", name="signed.pdf", doc_type="SIGNED").json()["version_id"]
-    r = api.post(f"/contract-requests/{req['id']}/execution", "contracts01", json={"expected_row_version": done["row_version"], "signed_document_version_id": sv, "executed_on": "2026-11-27", "effective_from": "2026-11-28"})
+    r = api.post(
+        f"/contract-requests/{req['id']}/execution",
+        "contracts01",
+        json={"expected_row_version": done["row_version"], "signed_document_version_id": sv, "executed_on": "2026-11-27", "effective_from": "2026-11-28"},
+    )
     assert r.status_code == 200
     assert api.contract(code)["working_status"] == "ACTIVE" and api.contract(code)["effective"]["reference"] == "TRN-1"
 
@@ -374,6 +461,7 @@ def test_workflow_notifications_go_to_the_right_people(api):
 
 # ---------------------------------------------------------------- contract description
 
+
 def test_description_is_optional_validated_and_shown(api):
     c = api.contract("CTR-004")
     assert c["description"].startswith("Cleaning") and c["effective"]["description"] == c["description"]
@@ -384,7 +472,9 @@ def test_description_is_optional_validated_and_shown(api):
 
 def test_a_description_only_change_is_reviewed_and_applies_like_other_metadata(api):
     e = api.contract("CTR-004")["effective"]
-    req = api.submit("CTR-004", type="CHANGE", with_document=False, description="Cleaning and maintenance, now including the new floor.", agreement_version_id=e["agreement_version_id"])
+    req = api.submit(
+        "CTR-004", type="CHANGE", with_document=False, description="Cleaning and maintenance, now including the new floor.", agreement_version_id=e["agreement_version_id"]
+    )
     assert [d["field"] for d in api.request(req["id"])["changes"]] == ["description"]  # reviewers see exactly what changes
     done = api.authorize(req)
     assert done["applied_at"] and api.contract("CTR-004")["description"].endswith("new floor.")

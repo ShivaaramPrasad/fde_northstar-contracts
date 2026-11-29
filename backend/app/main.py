@@ -36,7 +36,17 @@ async def lifespan(_: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="Northstar CLM API", version="4.0.0", lifespan=lifespan)
+# Interactive docs only where it is safe: local and staging. Anything else (production) serves no /docs, /redoc or /openapi.json.
+_docs_on = settings.environment in ("local", "staging")
+app = FastAPI(
+    title="Northstar CLM API",
+    version="4.0.0",
+    lifespan=lifespan,
+    description="Supplier and contract lifecycle management. Sign in at POST /api/v1/auth/login, then send the token as a Bearer header.",
+    openapi_url="/openapi.json" if _docs_on else None,
+    docs_url="/docs" if _docs_on else None,
+    redoc_url=None,
+)
 app.add_middleware(CORSMiddleware, allow_origins=settings.cors_origins, allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 

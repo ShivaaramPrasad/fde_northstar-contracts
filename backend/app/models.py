@@ -2,6 +2,7 @@
 V4 data model: 19 logical tables (15 core + 4 notification). Authorized records are never overwritten by a proposal:
 a contract's effective terms come from `effective_revision`, a proposal lives in a request revision (JSON snapshot).
 """
+
 import json
 from datetime import date, datetime, timedelta
 
@@ -74,7 +75,7 @@ class User(Base):
     mobile: Mapped[str] = mapped_column(String(30), default="")
     employee_id: Mapped[str | None] = mapped_column(String(30), unique=True, nullable=True)
     department: Mapped[str] = mapped_column(String(80), default="")
-    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"))
+    role_id: Mapped[int] = mapped_column(ForeignKey("roles.id"), index=True)
     password_hash: Mapped[str | None] = mapped_column(String(200), nullable=True)  # null until secure credential setup
     force_change: Mapped[bool] = mapped_column(Boolean, default=False)
     working_status: Mapped[str] = mapped_column(String(10), default="ACTIVE")  # ACTIVE / INACTIVE / LOCKED
@@ -111,7 +112,7 @@ class Supplier(Base):
     email: Mapped[str] = mapped_column(String(150), default="")
     phone: Mapped[str] = mapped_column(String(40), default="")
     address: Mapped[str] = mapped_column(String(300), default="")
-    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     working_status: Mapped[str] = mapped_column(String(10), default="ACTIVE")
     row_version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -124,11 +125,11 @@ class Contract(Base):
     __tablename__ = "contracts"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     contract_code: Mapped[str] = mapped_column(String(20), unique=True)
-    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"))
-    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))  # the assigned procurement user for reminders
-    effective_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id", use_alter=True), nullable=True)
-    authorized_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id", use_alter=True), nullable=True)
+    supplier_id: Mapped[int] = mapped_column(ForeignKey("suppliers.id"), index=True)
+    owner_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)  # the assigned procurement user for reminders
+    effective_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id", use_alter=True), nullable=True, index=True)
+    authorized_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id", use_alter=True), nullable=True, index=True)
     working_status: Mapped[str] = mapped_column(String(20), default=PENDING_ACTIVATION)
     row_version: Mapped[int] = mapped_column(Integer, default=1)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -161,7 +162,7 @@ class Contract(Base):
 class ContractDocument(Base):
     __tablename__ = "contract_documents"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id"))
+    contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id"), index=True)
     document_type: Mapped[str] = mapped_column(String(30))  # AGREEMENT / SUPPORTING / SIGNED
     title: Mapped[str] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -176,14 +177,14 @@ class DocumentVersion(Base):
     __tablename__ = "document_versions"
     __table_args__ = (UniqueConstraint("document_id", "version_no"),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    document_id: Mapped[int] = mapped_column(ForeignKey("contract_documents.id"))
+    document_id: Mapped[int] = mapped_column(ForeignKey("contract_documents.id"), index=True)
     version_no: Mapped[int] = mapped_column(Integer)
     file_key: Mapped[str] = mapped_column(String(80), unique=True)
     file_name: Mapped[str] = mapped_column(String(200))
     mime_type: Mapped[str] = mapped_column(String(100))
     size_bytes: Mapped[int] = mapped_column(BigInteger)
     sha256: Mapped[str] = mapped_column(String(64))
-    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    uploaded_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     uploaded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     document: Mapped[ContractDocument] = relationship(back_populates="versions")
@@ -194,29 +195,32 @@ class ContractAccess(Base):
     __tablename__ = "contract_access"
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), primary_key=True)
     contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id"), primary_key=True)
-    granted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    granted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     granted_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
 class ContractRequest(Base):
     __tablename__ = "contract_requests"
     # one open request per contract, enforced by the database as well as the service
-    __table_args__ = (Index("uq_one_open_request", "contract_id", unique=True,
-                            postgresql_where=text("status in ('DRAFT','INITIATED','RETURNED') or (status = 'AUTHORIZED' and applied_at is null)")),)
+    __table_args__ = (
+        Index(
+            "uq_one_open_request", "contract_id", unique=True, postgresql_where=text("status in ('DRAFT','INITIATED','RETURNED') or (status = 'AUTHORIZED' and applied_at is null)")
+        ),
+    )
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     request_code: Mapped[str] = mapped_column(String(20), unique=True)
-    contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id"))
+    contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id"), index=True)
     type: Mapped[str] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(12), default=DRAFT)
     cycle_key: Mapped[str] = mapped_column(String(20), default="")
-    current_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id", use_alter=True), nullable=True)
-    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    current_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id", use_alter=True), nullable=True, index=True)
+    created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1)
     applied_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     executed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     effective_from: Mapped[date | None] = mapped_column(Date, nullable=True)
-    signed_document_version_id: Mapped[int | None] = mapped_column(ForeignKey("document_versions.id"), nullable=True)
-    execution_actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    signed_document_version_id: Mapped[int | None] = mapped_column(ForeignKey("document_versions.id"), nullable=True, index=True)
+    execution_actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
@@ -236,14 +240,14 @@ class RequestRevision(Base):
     __tablename__ = "request_revisions"
     __table_args__ = (UniqueConstraint("request_id", "revision_no"),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    request_id: Mapped[int] = mapped_column(ForeignKey("contract_requests.id"))
-    contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id"))
+    request_id: Mapped[int] = mapped_column(ForeignKey("contract_requests.id"), index=True)
+    contract_id: Mapped[int] = mapped_column(ForeignKey("contracts.id"), index=True)
     revision_no: Mapped[int] = mapped_column(Integer)
-    base_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id"), nullable=True)
-    agreement_version_id: Mapped[int | None] = mapped_column(ForeignKey("document_versions.id"), nullable=True)
+    base_revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id"), nullable=True, index=True)
+    agreement_version_id: Mapped[int | None] = mapped_column(ForeignKey("document_versions.id"), nullable=True, index=True)
     snapshot: Mapped[str] = mapped_column(Text, default="{}")  # JSON: contract terms, never credentials
     reason: Mapped[str] = mapped_column(Text, default="")
-    submitted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    submitted_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     request: Mapped[ContractRequest] = relationship(back_populates="revisions", foreign_keys=[request_id])
@@ -259,8 +263,8 @@ class ApprovalTask(Base):
     __tablename__ = "approval_tasks"
     __table_args__ = (UniqueConstraint("revision_id", "stage"),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    revision_id: Mapped[int] = mapped_column(ForeignKey("request_revisions.id"))
-    assignee_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
+    revision_id: Mapped[int] = mapped_column(ForeignKey("request_revisions.id"), index=True)
+    assignee_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
     stage: Mapped[str] = mapped_column(String(10))
     status: Mapped[str] = mapped_column(String(12), default=PENDING)
     remarks: Mapped[str] = mapped_column(String(1000), default="")
@@ -279,13 +283,13 @@ class AuditEvent(Base):
     __tablename__ = "audit_events"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     at: Mapped[datetime] = mapped_column("created_at", DateTime(timezone=True))
-    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    actor_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     actor_name: Mapped[str] = mapped_column(String(120))
     entity_type: Mapped[str] = mapped_column(String(30), default="")
     entity_id: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
-    contract_id: Mapped[int | None] = mapped_column(ForeignKey("contracts.id"), nullable=True)
-    request_id: Mapped[int | None] = mapped_column(ForeignKey("contract_requests.id"), nullable=True)
-    revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id"), nullable=True)
+    contract_id: Mapped[int | None] = mapped_column(ForeignKey("contracts.id"), nullable=True, index=True)
+    request_id: Mapped[int | None] = mapped_column(ForeignKey("contract_requests.id"), nullable=True, index=True)
+    revision_id: Mapped[int | None] = mapped_column(ForeignKey("request_revisions.id"), nullable=True, index=True)
     action: Mapped[str] = mapped_column(String(40))
     old_value: Mapped[str | None] = mapped_column(Text, nullable=True)
     new_value: Mapped[str | None] = mapped_column(Text, nullable=True)
@@ -295,12 +299,13 @@ class AuditEvent(Base):
 
 # ------------------------------------------------------------------ notifications (4 tables)
 
+
 class Notification(Base):
     __tablename__ = "notifications"
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    recipient_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
-    contract_id: Mapped[int | None] = mapped_column(ForeignKey("contracts.id"), nullable=True)  # null only for a settings test email
-    request_id: Mapped[int | None] = mapped_column(ForeignKey("contract_requests.id"), nullable=True)
+    recipient_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    contract_id: Mapped[int | None] = mapped_column(ForeignKey("contracts.id"), nullable=True, index=True)  # null only for a settings test email
+    request_id: Mapped[int | None] = mapped_column(ForeignKey("contract_requests.id"), nullable=True, index=True)
     type: Mapped[str] = mapped_column(String(30))
     priority: Mapped[str] = mapped_column(String(8), default="NORMAL")
     title: Mapped[str] = mapped_column(String(200))
@@ -321,7 +326,7 @@ class NotificationDelivery(Base):
     __tablename__ = "notification_deliveries"
     __table_args__ = (UniqueConstraint("notification_id", "channel"),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    notification_id: Mapped[int] = mapped_column(ForeignKey("notifications.id"))
+    notification_id: Mapped[int] = mapped_column(ForeignKey("notifications.id"), index=True)
     channel: Mapped[str] = mapped_column(String(10), default="EMAIL")
     recipient_address: Mapped[str] = mapped_column(String(150))
     status: Mapped[str] = mapped_column(String(10), default="QUEUED")  # QUEUED / SENDING / SENT / RETRY / FAILED
@@ -350,7 +355,7 @@ class NotificationSettings(Base):
     procurement_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     escalation_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     frequency: Mapped[str] = mapped_column(String(10), default="DAILY")
-    escalation_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    escalation_user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1)
 
     rules: Mapped[list["ReminderRule"]] = relationship(order_by="ReminderRule.days_before_deadline.desc()", cascade="all, delete-orphan")
@@ -360,7 +365,7 @@ class ReminderRule(Base):
     __tablename__ = "reminder_rules"
     __table_args__ = (UniqueConstraint("settings_id", "days_before_deadline"),)
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True)
-    settings_id: Mapped[int] = mapped_column(ForeignKey("notification_settings.id"))
+    settings_id: Mapped[int] = mapped_column(ForeignKey("notification_settings.id"), index=True)
     days_before_deadline: Mapped[int] = mapped_column(Integer)
     priority: Mapped[str] = mapped_column(String(8), default="NORMAL")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -370,6 +375,6 @@ class AppSetting(Base):
     __tablename__ = "app_settings"
     key: Mapped[str] = mapped_column(String(60), primary_key=True)
     value: Mapped[str] = mapped_column(Text)  # JSON
-    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    updated_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     row_version: Mapped[int] = mapped_column(Integer, default=1)
